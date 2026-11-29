@@ -103,6 +103,7 @@ class MyFirebaseService : FirebaseMessagingService() {
             )
         } catch (e: Exception) {
             // Android 12+ có thể chặn start foreground service từ nền; bỏ qua
+            android.util.Log.w("MyFirebaseService", "Không khởi động được LocationService từ locreq: ${e.message}")
         }
     }
 
