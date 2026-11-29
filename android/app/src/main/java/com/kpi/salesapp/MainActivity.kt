@@ -499,24 +499,21 @@ class MainActivity : AppCompatActivity() {
     // Quyền "Do Not Disturb access": bắt buộc để chuông SOS (kênh có setBypassDnd(true))
     // thật sự vượt qua được chế độ Không làm phiền / Tập trung của máy. Thiếu quyền này,
     // Android sẽ âm thầm bỏ qua cờ bypass dù code đã đặt đúng.
+    // Vì đây là tính năng cứu người, KHÔNG lưu cờ "đã hỏi" — hỏi lại mỗi lần mở app
+    // cho tới khi quyền thực sự được bật, để tránh trường hợp người dùng bấm "Để sau"
+    // một lần rồi quên mất, khiến chuông SOS về sau không kêu được khi cần.
     private fun requestDndAccessIfNeeded() {
-        val prefs = getSharedPreferences("session", MODE_PRIVATE)
-        if (prefs.getBoolean("dndAsked", false)) return
         val nm = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
-        if (nm.isNotificationPolicyAccessGranted) {
-            prefs.edit().putBoolean("dndAsked", true).apply()
-            return
-        }
+        if (nm.isNotificationPolicyAccessGranted) return
         AlertDialog.Builder(this)
             .setTitle("Cho phép chuông SOS vượt chế độ im lặng")
-            .setMessage("Để chuông cầu cứu khẩn cấp (SOS) kêu được cả khi máy đang ở chế độ Không làm phiền / Tập trung, vui lòng bật quyền cho ứng dụng trong màn hình sắp mở ra.\n\nTìm \"KPI Bán Hàng\" trong danh sách và bật \"Cho phép\".")
+            .setMessage("Để chuông cầu cứu khẩn cấp (SOS) kêu được cả khi máy đang ở chế độ Không làm phiền / Tập trung, vui lòng bật quyền cho ứng dụng trong màn hình sắp mở ra.\n\nTìm \"KPI Bán Hàng\" trong danh sách và bật \"Cho phép\".\n\nChưa bật quyền này, ứng dụng sẽ tiếp tục nhắc lại mỗi lần mở app vì đây là tính năng liên quan đến an toàn khẩn cấp.")
             .setPositiveButton("Mở cài đặt") { _, _ ->
-                prefs.edit().putBoolean("dndAsked", true).apply()
                 try {
                     startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
                 } catch (e: Exception) { }
             }
-            .setNegativeButton("Để sau") { _, _ -> prefs.edit().putBoolean("dndAsked", true).apply() }
+            .setNegativeButton("Để sau", null)
             .setCancelable(false)
             .show()
     }
