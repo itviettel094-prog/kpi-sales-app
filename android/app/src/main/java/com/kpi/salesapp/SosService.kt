@@ -58,7 +58,7 @@ class SosService : Service() {
 
         startAlarm()
         handler.removeCallbacksAndMessages(null)
-        handler.postDelayed({ stopSelf() }, 120_000L)   // tự tắt sau 2 phút
+        // Không tự động tắt — chuông kêu liên tục cho đến khi người dùng bấm "TẮT CHUÔNG"
         return START_NOT_STICKY
     }
 
@@ -83,7 +83,15 @@ class SosService : Service() {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
             p.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
             afd.close()
-            p.isLooping = true
+            // Không dùng p.isLooping = true: với một số file mp3/m4a (VBR) và một số dòng máy,
+            // MediaPlayer lặp nội bộ không đáng tin cậy — phát hết file rồi dừng im lặng.
+            // Tự bắt sự kiện phát xong rồi seek về đầu và phát lại để đảm bảo kêu liên tục mãi.
+            p.setOnCompletionListener { mp ->
+                try {
+                    mp.seekTo(0)
+                    mp.start()
+                } catch (e: Exception) { }
+            }
             p.prepare()
             p.start()
             player = p
