@@ -94,7 +94,12 @@ private const val SHIM_JS = """
     adminDeleteSync:    ['adminDeleteSync', D, function (a) { return { date: a[0], store: a[1] }; }],
     saveShiftTime:      ['saveShiftTime', V, function (a) { return { store: a[0], from: a[1], to: a[2] }; }],
     adminSendSOS:       ['adminSendSOS', D, function (a) { return { message: a[0] }; }],
-    sendSOS:            ['sendSOS', D, function (a) { return { message: a[0] }; }]
+    sendSOS:            ['sendSOS', D, function (a) {
+      var loc = a[1] || null;
+      var dev = a[2] || null;
+      if (window.__nativeDevice) dev = Object.assign({}, dev, window.__nativeDevice);
+      return { message: a[0], loc: loc, deviceInfo: dev };
+    }]
   };
   function run(name, args, ok, fail) {
     ok = ok || function () {};
@@ -216,8 +221,20 @@ class MainActivity : AppCompatActivity() {
         }
         webView.addJavascriptInterface(Bridge(), "AndroidBridge")
 
+        val deviceInfoJs = """
+            window.__nativeDevice = {
+              summary: ${JSONObject.quote(
+                "Điện thoại | " + Build.MANUFACTURER + " " + Build.MODEL +
+                " | Android " + Build.VERSION.RELEASE + " (SDK " + Build.VERSION.SDK_INT + ")"
+            )},
+              manufacturer: ${JSONObject.quote(Build.MANUFACTURER ?: "")},
+              model: ${JSONObject.quote(Build.MODEL ?: "")},
+              androidVersion: ${JSONObject.quote(Build.VERSION.RELEASE ?: "")}
+            };
+        """.trimIndent()
+
         val html = assets.open("index.html").bufferedReader().use { it.readText() }
-            .replaceFirst("<head>", "<head><script>$SHIM_JS</script>")
+            .replaceFirst("<head>", "<head><script>$SHIM_JS</script><script>$deviceInfoJs</script>")
         webView.loadDataWithBaseURL("https://appassets.local/", html, "text/html", "UTF-8", null)
 
         askLocationConsent()
@@ -244,6 +261,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     inner class Bridge {
+        @JavascriptInterface
+        fun ensureGpsBeforeSos() {
+            runOnUiThread { ensureGpsOn() }
+        }
+
         @JavascriptInterface
         fun shareToZalo(text: String) {
             runOnUiThread {
