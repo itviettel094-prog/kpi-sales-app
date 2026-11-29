@@ -242,6 +242,7 @@ class MainActivity : AppCompatActivity() {
 
         askLocationConsent()
         askBadgePermission()
+        requestDndAccessIfNeeded()
     }
 
     // ===== THÔNG BÁO ĐẨY (FCM) =====
@@ -493,6 +494,31 @@ class MainActivity : AppCompatActivity() {
         for (i in intents) {
             try { startActivity(i); return } catch (e: Exception) { }
         }
+    }
+
+    // Quyền "Do Not Disturb access": bắt buộc để chuông SOS (kênh có setBypassDnd(true))
+    // thật sự vượt qua được chế độ Không làm phiền / Tập trung của máy. Thiếu quyền này,
+    // Android sẽ âm thầm bỏ qua cờ bypass dù code đã đặt đúng.
+    private fun requestDndAccessIfNeeded() {
+        val prefs = getSharedPreferences("session", MODE_PRIVATE)
+        if (prefs.getBoolean("dndAsked", false)) return
+        val nm = getSystemService(NOTIFICATION_SERVICE) as android.app.NotificationManager
+        if (nm.isNotificationPolicyAccessGranted) {
+            prefs.edit().putBoolean("dndAsked", true).apply()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Cho phép chuông SOS vượt chế độ im lặng")
+            .setMessage("Để chuông cầu cứu khẩn cấp (SOS) kêu được cả khi máy đang ở chế độ Không làm phiền / Tập trung, vui lòng bật quyền cho ứng dụng trong màn hình sắp mở ra.\n\nTìm \"KPI Bán Hàng\" trong danh sách và bật \"Cho phép\".")
+            .setPositiveButton("Mở cài đặt") { _, _ ->
+                prefs.edit().putBoolean("dndAsked", true).apply()
+                try {
+                    startActivity(Intent(android.provider.Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                } catch (e: Exception) { }
+            }
+            .setNegativeButton("Để sau") { _, _ -> prefs.edit().putBoolean("dndAsked", true).apply() }
+            .setCancelable(false)
+            .show()
     }
 
     override fun onStart() {
