@@ -203,6 +203,10 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.webChromeClient = object : WebChromeClient() {
+            override fun onGeolocationPermissionsShowPrompt(origin: String?, callback: android.webkit.GeolocationPermissions.Callback?) {
+                callback?.invoke(origin, hasLocPerm(), false)
+            }
+
             override fun onJsAlert(view: WebView?, url: String?, message: String?, result: JsResult): Boolean {
                 AlertDialog.Builder(this@MainActivity).setMessage(message)
                     .setPositiveButton("OK") { _, _ -> result.confirm() }
@@ -531,6 +535,9 @@ class MainActivity : AppCompatActivity() {
             .apply()
         androidx.core.app.NotificationManagerCompat.from(this).cancelAll()
         stopService(Intent(this, SosService::class.java))
+        lifecycleScope.launch {
+            try { ApiClient.call(execUrl, "sosRing", freshToken(), JSONObject().put("state", "stopped")) } catch (e: Exception) { }
+        }
         ShortcutBadger.removeCount(this)
         super.onStart()
         setupPush()
