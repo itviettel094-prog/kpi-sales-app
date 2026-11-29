@@ -2924,11 +2924,39 @@ function _fetchIpInfo(cb) {
 }
 
 function _askEnableGps(onRetry) {
+  window.__gpsRetry = function() {
+    if (window.AndroidBridge && typeof AndroidBridge.ensureGpsBeforeSos === 'function') {
+      try { AndroidBridge.ensureGpsBeforeSos(); } catch (e) {}
+    }
+    var go = function() {
+      if (!window.AndroidBridge && navigator.permissions && navigator.permissions.query) {
+        navigator.permissions.query({ name: 'geolocation' }).then(function(st) {
+          if (st.state === 'denied') {
+            showToast('Quyền Vị trí đang bị CHẶN. Bấm biểu tượng ổ khoá cạnh địa chỉ web, chọn Vị trí = Cho phép, rồi bấm Thử lại. Nếu GPS máy đang tắt, hãy kéo thanh thông báo để bật Vị trí.', 'error', 9000, 'center');
+          }
+          onRetry();
+        }, function() { onRetry(); });
+      } else {
+        onRetry();
+      }
+    };
+    setTimeout(go, 1200);
+  };
+  window.__gpsRetry = onRetry;
   showBlocker('📍 Cần bật Định vị (GPS)', '<div style="text-align:center">Vui lòng BẬT định vị (GPS) / cấp quyền Vị trí cho trang web này thì mới gửi được SOS, để đồng nghiệp xác định đúng vị trí của bạn.<br><br>Sau khi bật xong, bấm "Thử lại".</div>', false, true);
   document.getElementById('blockerActions').style.display = '';
   document.getElementById('blockerActions').innerHTML =
-    '<button class="btn-cancel" onclick="hideBlocker()">Huỷ</button>' +
-    '<button class="btn-confirm" onclick="hideBlocker(); (' + onRetry.toString() + ')();">🔄 Thử lại</button>';
+    '<button class="btn-cancel" onclick="window.__gpsRetry()">Huỷ</button>' +
+    '<button class="btn-confirm" onclick="window.__gpsRetry()">🔄 Thử lại</button>';
+}
+
+function sosConfirmBox(onYes) {
+  showBlocker('🚨 Gửi tín hiệu cầu cứu?', '<div style="text-align:center">Hệ thống sẽ báo tới <b>mọi người</b> kèm vị trí của bạn.<br><span style="color:#888;font-size:.72rem">(Bắt buộc có định vị GPS)</span></div>', false, true);
+  var act = document.getElementById('blockerActions');
+  act.style.display = '';
+  act.innerHTML = '<button class="btn-cancel" onclick="hideBlocker()">Huỷ</button>'
+    + '<button class="btn-danger" onclick="hideBlocker(); window.__sosYes && window.__sosYes();">🚨 GỬI SOS</button>';
+  window.__sosYes = onYes;
 }
 
 function userSendSOS() {
@@ -2936,7 +2964,10 @@ function userSendSOS() {
     showToast(!sosEnabled ? 'Chức năng SOS đang tạm tắt. Vui lòng liên hệ admin.' : 'SOS chỉ hoạt động từ ' + sosSchedule.from + ' đến ' + sosSchedule.to + '.', 'error', 5000, 'center');
     return;
   }
-  if (!confirm('GỬI TÍN HIỆU CẦU CỨU tới mọi người?\n(Bắt buộc có định vị GPS)')) return;
+  sosConfirmBox(function() { doSendSOS(); });
+}
+
+function doSendSOS() {
   if (!hasServer()) { showToast('(Demo) Đã gửi SOS.', 'success'); return; }
   if (!navigator.geolocation) {
     showToast('⚠️ Thiết bị/trình duyệt này không hỗ trợ định vị. Không thể gửi SOS.', 'error', 6000, 'center');
@@ -2944,6 +2975,7 @@ function userSendSOS() {
   }
   var dev = _getDeviceInfo();
   var send = function(loc) {
+    hideBlocker();
     showToast('Đang gửi SOS...', 'info', 2000, 'center');
     _fetchIpInfo(function(ipInfo) {
       GAS_RUN
