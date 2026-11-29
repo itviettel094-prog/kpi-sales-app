@@ -12,6 +12,14 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import org.json.JSONObject
+import kotlin.coroutines.resume
 
 // Phát chuông khẩn cấp qua luồng BÁO THỨC: vẫn kêu khi máy im lặng / rung, tự bật to hết cỡ
 class SosService : Service() {
@@ -22,6 +30,38 @@ class SosService : Service() {
     private val handler = Handler(Looper.getMainLooper())
 
     override fun onBind(intent: Intent?): IBinder? = null
+
+    // Báo trạng thái chuông lên server: "ringing" hoặc "stopped"
+    private fun reportRing(state: String) {
+        val ctx = applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val url = ctx.getString(R.string.exec_url)
+                val params = JSONObject().put("state", state)
+                var res = ApiClient.call(url, "sosRing", SessionManager.getIdToken(ctx), params)
+                if (res.optString("error").startsWith("Phiên đăng nhập")) {
+                    val t = silentToken(ctx)
+                    if (t != null) {
+                        SessionManager.saveLogin(ctx, t, SessionManager.getEmail(ctx) ?: "")
+                        res = ApiClient.call(url, "sosRing", t, params)
+                    }
+                }
+            } catch (e: Exception) { }
+        }
+    }
+
+    // Token Google chỉ sống ~1 giờ nên làm mới ngầm khi token đã lưu bị hết hạn
+    private suspend fun silentToken(ctx: android.content.Context): String? =
+        suspendCancellableCoroutine { cont ->
+            try {
+                val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                    .requestIdToken(ctx.getString(R.string.web_client_id))
+                    .requestEmail().build()
+                GoogleSignIn.getClient(ctx, gso).silentSignIn()
+                    .addOnSuccessListener { cont.resume(it.idToken) }
+                    .addOnFailureListener { cont.resume(null) }
+            } catch (e: Exception) { cont.resume(null) }
+        }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) { stopSelf(); return START_NOT_STICKY }
@@ -57,6 +97,7 @@ class SosService : Service() {
         else startForeground(NOTIF_ID, n)
 
         startAlarm()
+        reportRing("ringing")
         handler.removeCallbacksAndMessages(null)
         // Không tự động tắt — chuông kêu liên tục cho đến khi người dùng bấm "TẮT CHUÔNG"
         return START_NOT_STICKY
@@ -100,6 +141,7 @@ class SosService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        reportRing("stopped")
         try { player?.stop() } catch (e: Exception) { }
         player?.release()
         player = null
