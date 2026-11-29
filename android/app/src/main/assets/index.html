@@ -176,7 +176,8 @@ details.fold[open] > summary { margin-bottom:8px; }
 .phone-card.warn-anom { animation: cardBlink .7s ease-in-out infinite; }
 @keyframes cardBlink { 0%,100% { border-color:#dc3545; box-shadow:0 0 0 4px rgba(220,53,69,.6), 0 8px 24px rgba(220,53,69,.5); } 50% { border-color:#f8d7da; box-shadow:0 0 0 1px rgba(220,53,69,.2), 0 8px 24px rgba(0,0,0,0.12); } }
 @keyframes cardBlink { 0%,100% { border-color:#dc3545; box-shadow:0 0 0 4px rgba(220,53,69,.6), 0 8px 24px rgba(220,53,69,.5); } 50% { border-color:#f8d7da; box-shadow:0 0 0 1px rgba(220,53,69,.2), 0 8px 24px rgba(0,0,0,0.12); } }
-  .map-fab { position:fixed; right:14px; bottom:144px; z-index:9999; width:54px; height:54px; border-radius:50%; border:3px solid #fff; background:#0d6efd; color:#fff; font-size:1.3rem; box-shadow:0 4px 14px rgba(13,110,253,.6); cursor:pointer; }
+  .map-fab { position:fixed; right:14px; bottom:144px; z-index:9999; width:54px; height:54px; border-radius:50%; border:3px solid #fff; background:#0d6efd; color:#fff; font-size:1.3rem; box-shadow:0 4px 14px rgba(13,110,253,.6); cursor:grab; touch-action:none; user-select:none; }
+  .map-fab.dragging { cursor:grabbing; opacity:.85; transition:none; }
   .sos-fab { position:fixed; left:14px; top:80px; z-index:9999; width:54px; height:54px; border-radius:50%; border:3px solid #fff; background:#dc3545; color:#fff; font-weight:900; font-size:.8rem; box-shadow:0 4px 14px rgba(220,53,69,.6); cursor:grab; touch-action:none; user-select:none; }
   .sos-fab.dragging { cursor:grabbing; opacity:.85; transition:none; }
   </style>
@@ -436,6 +437,14 @@ details.fold[open] > summary { margin-bottom:8px; }
 </details>
 
 <details class="fold" style="margin-bottom:8px">
+  <summary class="grp-sec" style="margin:0">🗺️ Nút Bản đồ nhân viên</summary>
+  <div class="sch-box">
+    <label class="sw"><input type="checkbox" id="a_mapVisible" onchange="adminSaveMapVisible()"> <span>Hiện nút 🗺️ Bản đồ cho Sup</span></label>
+    <div class="hint" style="text-align:left;margin:0">Tắt: nút bản đồ sẽ ẩn với Sup. Admin luôn thấy (để kiểm tra). Nút có thể kéo đến bất kỳ vị trí nào trên màn hình, vị trí được nhớ riêng trên từng máy.</div>
+  </div>
+</details>
+
+<details class="fold" style="margin-bottom:8px">
   <summary class="grp-sec" style="margin:0">🛒 Nút "KPI bán hàng" &amp; 📊 Nút "Báo cáo"</summary>
   <div class="sch-box">
     <label class="sw"><input type="checkbox" id="a_salesVisible" onchange="adminSaveSalesVisible()"> <span>Hiện nút KPI bán hàng cho nhân viên</span></label>
@@ -479,6 +488,18 @@ details.fold[open] > summary { margin-bottom:8px; }
 
 
 
+
+    <details class="fold" style="margin-bottom:8px" open>
+      <summary class="grp-sec" style="margin:0">🚨 Cảnh báo mất liên lạc</summary>
+      <div class="sch-box">
+        <label class="sw"><input type="checkbox" id="a_missingEnabled" onchange="adminSaveMissingEnabled()"> <span>Bật cảnh báo khi nhân viên im lặng bất thường</span></label>
+        <div class="hint" style="text-align:left;margin:0 0 8px">Khi một nhân viên/Sup đang hoạt động bỗng ngừng gửi tín hiệu quá lâu (có thể do tai nạn, mất sóng ở vùng hiểm trở), hệ thống tự gửi cảnh báo kèm vị trí cuối cùng tới Admin và các Sup.</div>
+        <div class="row row-ds" style="margin-bottom:0">
+          <div class="input-group"><label class="input-label">Báo sau (phút im lặng)</label><input type="number" id="a_missingMin" min="3" max="180"></div>
+          <div class="input-group"><button class="btn-secondary" style="padding:9px" onclick="adminSaveMissingMin()">Lưu</button></div>
+        </div>
+      </div>
+    </details>
 
     <details class="fold" style="margin-bottom:8px">
       <summary class="grp-sec" style="margin:0">👥 Nhân viên online / offline</summary>
@@ -726,8 +747,7 @@ function updateRoleUi() {
   if (myRole === 'sup' && supOwnOnly) note = '👁️ Bạn chỉ xem được điểm bán / PG thuộc Sup ' + (mySupName || 'của bạn') + '.';
   else if (myRole === 'staff' && viewOwnOnly) note = '👁️ Bạn chỉ xem được dữ liệu do chính bạn nhập.';
   info.textContent = note;
-  var mf = document.getElementById('mapFab');
-  if (mf) mf.style.display = (isAdmin || myRole === 'admin' || myRole === 'sup') ? '' : 'none';
+  applyMapFab();
   applySupSlide();
 }
 
@@ -1070,11 +1090,17 @@ var supEditEnabled = false;
 var sosEnabled = true;
 var sosSchedule = { on: false, from: '00:00', to: '23:59' };
 var sosWindowOk = true;
+var mapVisibleToSup = true;
 function applySosFab() {
   var btn = document.querySelector('.sos-fab');
   if (!btn) return;
   var show = isAdminLike() || (sosEnabled && sosWindowOk);
   btn.style.display = show ? '' : 'none';
+}
+function applyMapFab() {
+  var mf = document.getElementById('mapFab');
+  if (!mf) return;
+  mf.style.display = (isAdminLike() || (myRole === 'sup' && mapVisibleToSup)) ? '' : 'none';
 }
 function updateSosSchedText() {
   var el = document.getElementById('a_sosSchedInfo');
@@ -1151,6 +1177,22 @@ function adminSaveSupSlide() {
     })
     .withFailureHandler(function(err) { restore(); adminFail(err); })
     .adminSetSupSlideVisible(on, adminToken);
+}
+function adminSaveMapVisible() {
+  var on = document.getElementById('a_mapVisible').checked;
+  var restore = function() { document.getElementById('a_mapVisible').checked = mapVisibleToSup; };
+  var apply = function(v) {
+    mapVisibleToSup = !!v; applyMapFab();
+    showToast(v ? 'Sup đã thấy nút Bản đồ nhân viên.' : 'Đã ẩn nút Bản đồ nhân viên với Sup.', 'success');
+  };
+  if (!hasServer()) { apply(on); return; }
+  GAS_RUN
+    .withSuccessHandler(function(res) {
+      if (res && res.ok) apply(res.on);
+      else { restore(); adminFail((res && res.error) || 'Lỗi'); }
+    })
+    .withFailureHandler(function(err) { restore(); adminFail(err); })
+    .adminSetMapVisible(on, adminToken);
 }
 var supLinkVisible = false;
 function applySupLink() {
@@ -1574,6 +1616,7 @@ function setStockBundle(b, date) {
   if (b.supName !== undefined) mySupName = b.supName || '';
   if (b.salesEnabled !== undefined) { salesEnabled = !!b.salesEnabled; }
   if (b.supSlideVisible !== undefined) { supSlideVisible = !!b.supSlideVisible; }
+  if (b.mapVisibleToSup !== undefined) { mapVisibleToSup = !!b.mapVisibleToSup; applyMapFab(); }
   if (b.supOpenEnabled !== undefined) { supOpenEnabled = !!b.supOpenEnabled; }
   if (b.supCloseEnabled !== undefined) { supCloseEnabled = !!b.supCloseEnabled; }
   if (b.reportVisibleToStaff !== undefined) { reportVisibleToStaff = !!b.reportVisibleToStaff; }
@@ -2647,6 +2690,7 @@ function openAdminPanel() {
   document.getElementById('a_supOwn').checked = supOwnOnly;
   document.getElementById('a_syncDate').value = todayStr();
   document.getElementById('a_supSlide').checked = supSlideVisible;
+  document.getElementById('a_mapVisible').checked = mapVisibleToSup;
   document.getElementById('a_supOpen').checked = supOpenEnabled;
   document.getElementById('a_supClose').checked = supCloseEnabled;
   document.getElementById('a_reportVisible').checked = reportVisibleToStaff;
@@ -2678,20 +2722,27 @@ function loadPresence() {
   if (!hasServer()) { box.innerHTML = '<div class="hint">(Demo)</div>'; return; }
   GAS_RUN
     .withSuccessHandler(function(d) {
+      if (d.missingAlertEnabled !== undefined) document.getElementById('a_missingEnabled').checked = !!d.missingAlertEnabled;
+      if (d.missingAlertMin !== undefined) document.getElementById('a_missingMin').value = d.missingAlertMin;
       var now = d.now, users = d.users || [];
       users.forEach(function(u){ u.online = (now - u.lastSeen) <= d.onlineMs; });
-      users.sort(function(a, b){ return a.online !== b.online ? (a.online ? -1 : 1) : b.lastSeen - a.lastSeen; });
+      users.sort(function(a, b){
+        if (!!a.missing !== !!b.missing) return a.missing ? -1 : 1;   // mất liên lạc lên đầu
+        return a.online !== b.online ? (a.online ? -1 : 1) : b.lastSeen - a.lastSeen;
+      });
       if (!users.length) { box.innerHTML = '<div class="hint">Chưa có dữ liệu</div>'; return; }
       box.innerHTML = users.map(function(u) {
-        var status = u.online
-          ? '<span style="color:#1e7e34;font-weight:800">🟢 Online</span>'
-          : '<span style="color:#888;font-weight:800">⚫ Offline cách đây ' + agoText(now - u.lastSeen) + '</span>';
+        var status = u.missing
+          ? '<span style="color:#dc3545;font-weight:800">🚨 CÓ THỂ MẤT LIÊN LẠC — im lặng ' + agoText(now - u.lastSeen) + '</span>'
+          : (u.online
+            ? '<span style="color:#1e7e34;font-weight:800">🟢 Online</span>'
+            : '<span style="color:#888;font-weight:800">⚫ Offline cách đây ' + agoText(now - u.lastSeen) + '</span>');
         var hasLoc = u.lat !== '' && u.lat !== null && u.lng !== '' && u.lng !== null;
         var loc = hasLoc
-          ? '<a href="https://www.google.com/maps?q=' + u.lat + ',' + u.lng + '" target="_blank">📍 Xem vị trí</a>'
+          ? '<a href="https://www.google.com/maps?q=' + u.lat + ',' + u.lng + '" target="_blank">📍 Xem vị trí cuối</a>'
           : '<span style="color:#aaa">Chưa có vị trí</span>';
         var act = u.act ? ('Thao tác cuối: ' + escHtml(u.act) + ' (' + agoText(now - u.actAt) + ' trước)') : 'Chưa có thao tác nhập';
-        return '<div class="cat-row" style="display:block"><div style="font-weight:800;word-break:break-all">' + escHtml(u.email) + '</div>'
+        return '<div class="cat-row" style="display:block' + (u.missing ? ';border-color:#dc3545;background:#fdecee' : '') + '"><div style="font-weight:800;word-break:break-all">' + escHtml(u.email) + '</div>'
           + '<div style="font-size:.7rem;margin:2px 0">' + status + '</div>'
           + '<div style="font-size:.68rem;color:#666">' + act + '</div>'
           + '<div style="font-size:.7rem;margin-top:2px">' + loc
@@ -2700,6 +2751,28 @@ function loadPresence() {
     })
     .withFailureHandler(function(err) { box.innerHTML = '<div class="msg error">' + escHtml(err.message) + '</div>'; })
     .getPresence();
+}
+function adminSaveMissingEnabled() {
+  var on = document.getElementById('a_missingEnabled').checked;
+  var restore = function() { document.getElementById('a_missingEnabled').checked = !on; };
+  GAS_RUN
+    .withSuccessHandler(function(res) {
+      if (res && res.ok) showToast(res.on ? 'Đã BẬT cảnh báo mất liên lạc.' : 'Đã TẮT cảnh báo mất liên lạc.', 'success');
+      else { restore(); adminFail((res && res.error) || 'Lỗi'); }
+    })
+    .withFailureHandler(function(err) { restore(); adminFail(err); })
+    .adminSetMissingAlertEnabled(on, adminToken);
+}
+function adminSaveMissingMin() {
+  var v = document.getElementById('a_missingMin').value;
+  if (v === '' || Number(v) < 3 || Number(v) > 180) { showToast('Số phút phải từ 3 đến 180.', 'error'); return; }
+  GAS_RUN
+    .withSuccessHandler(function(res) {
+      if (res && res.ok) showToast('Đã lưu: báo sau ' + res.minutes + ' phút im lặng.', 'success');
+      else adminFail((res && res.error) || 'Lỗi');
+    })
+    .withFailureHandler(adminFail)
+    .adminSetMissingAlertMin(Number(v), adminToken);
 }
 function adminReqLoc(el) {
   var email = el.getAttribute('data-em');
@@ -3542,9 +3615,9 @@ window.addEventListener('load', function() {
 });
 </script>
 <script>
-/* ===== KÉO THẢ NÚT SOS KHẮP MÀN HÌNH (chuột + chạm) ===== */
-(function() {
-  var btn = document.querySelector('.sos-fab');
+/* ===== KÉO THẢ NÚT NỔI (SOS + Bản đồ) KHẮP MÀN HÌNH (chuột + chạm) ===== */
+function makeFabDraggable(selector, storageKey) {
+  var btn = document.querySelector(selector);
   if (!btn) return;
   var dragging = false, moved = false, startX = 0, startY = 0, startLeft = 0, startTop = 0;
 
@@ -3562,7 +3635,7 @@ window.addEventListener('load', function() {
 
   // Khôi phục vị trí đã lưu lần trước (nếu có)
   try {
-    var saved = JSON.parse(localStorage.getItem('sosFabPos') || 'null');
+    var saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
     if (saved && typeof saved.left === 'number' && typeof saved.top === 'number') {
       applyPos(saved.left, saved.top);
     }
@@ -3586,7 +3659,7 @@ window.addEventListener('load', function() {
     dragging = false;
     btn.classList.remove('dragging');
     var rect = btn.getBoundingClientRect();
-    try { localStorage.setItem('sosFabPos', JSON.stringify({ left: rect.left, top: rect.top })); } catch (e) {}
+    try { localStorage.setItem(storageKey, JSON.stringify({ left: rect.left, top: rect.top })); } catch (e) {}
   }
 
   // Chuột (desktop)
@@ -3604,7 +3677,7 @@ window.addEventListener('load', function() {
   }, { passive: true });
   document.addEventListener('touchend', pointerUp);
 
-  // Chặn sự kiện click (bấm gọi SOS) nếu vừa kéo xong, để tránh bấm nhầm khi thả tay
+  // Chặn sự kiện click (bấm mở chức năng) nếu vừa kéo xong, để tránh bấm nhầm khi thả tay
   btn.addEventListener('click', function(e) {
     if (moved) { e.stopImmediatePropagation(); e.preventDefault(); moved = false; }
   }, true);
@@ -3614,7 +3687,9 @@ window.addEventListener('load', function() {
     var rect = btn.getBoundingClientRect();
     applyPos(rect.left, rect.top);
   });
-})();
+}
+makeFabDraggable('.sos-fab', 'sosFabPos');
+makeFabDraggable('.map-fab', 'mapFabPos');
 </script>
 </body>
 </html>
