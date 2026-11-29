@@ -96,6 +96,7 @@ private const val SHIM_JS = """
     adminSendSOS:       ['adminSendSOS', D, function (a) { return { message: a[0] }; }],
     adminRequestLocation: ['adminRequestLocation', D, function (a) { return { targetEmail: a[0] }; }],
     checkLocationRequest: ['checkLocationRequest', D, function (a) { return {}; }],
+    adminSetMapVisible: ['adminSetMapVisible', D, function (a) { return { on: a[0] }; }],
     sendSOS:            ['sendSOS', D, function (a) {
       var loc = a[1] || null;
       var dev = a[2] || null;
