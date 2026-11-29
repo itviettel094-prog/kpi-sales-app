@@ -94,6 +94,8 @@ private const val SHIM_JS = """
     adminDeleteSync:    ['adminDeleteSync', D, function (a) { return { date: a[0], store: a[1] }; }],
     saveShiftTime:      ['saveShiftTime', V, function (a) { return { store: a[0], from: a[1], to: a[2] }; }],
     adminSendSOS:       ['adminSendSOS', D, function (a) { return { message: a[0] }; }],
+    adminRequestLocation: ['adminRequestLocation', D, function (a) { return { targetEmail: a[0] }; }],
+    checkLocationRequest: ['checkLocationRequest', D, function (a) { return {}; }],
     sendSOS:            ['sendSOS', D, function (a) {
       var loc = a[1] || null;
       var dev = a[2] || null;
