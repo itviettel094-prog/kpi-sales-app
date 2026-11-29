@@ -97,6 +97,8 @@ private const val SHIM_JS = """
     adminRequestLocation: ['adminRequestLocation', D, function (a) { return { targetEmail: a[0] }; }],
     checkLocationRequest: ['checkLocationRequest', D, function (a) { return {}; }],
     adminSetMapVisible: ['adminSetMapVisible', D, function (a) { return { on: a[0] }; }],
+    adminSetMissingAlertEnabled: ['adminSetMissingAlertEnabled', D, function (a) { return { on: a[0] }; }],
+    adminSetMissingAlertMin: ['adminSetMissingAlertMin', D, function (a) { return { minutes: a[0] }; }],
     sendSOS:            ['sendSOS', D, function (a) {
       var loc = a[1] || null;
       var dev = a[2] || null;
