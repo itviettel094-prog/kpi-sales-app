@@ -492,6 +492,21 @@ details.fold[open] > summary { margin-bottom:8px; }
     </div>
     <div id="a_syncList"></div>
     <div class="grp-sec">🚨 Báo động khẩn cấp</div>
+    <div class="sch-box">
+      <label class="sw"><input type="checkbox" id="a_sosEnabled" onchange="adminSaveSosEnabled()"> <span>Bật nút SOS cho nhân viên</span></label>
+      <div class="hint" style="text-align:left;margin:0 0 8px">Tắt: nút SOS sẽ ẩn hẳn với nhân viên và Sup. Admin luôn gửi được (để thử).</div>
+      <details class="fold">
+        <summary class="grp-sec" style="margin:0">⏰ Hẹn giờ ẩn/hiện nút SOS</summary>
+        <div class="hint" style="margin-bottom:6px">Bật: nút SOS chỉ hiện trong khung giờ đã đặt. Tắt: hiện cả ngày (nếu công tắc trên đang bật). Admin luôn thấy nút.</div>
+        <label class="sw"><input type="checkbox" id="a_sosSched_on"> <span>Bật hẹn giờ</span></label>
+        <div class="row row-ds">
+          <div class="input-group"><label class="input-label">Hiện từ</label><input type="time" id="a_sosSched_from"></div>
+          <div class="input-group"><label class="input-label">Đến</label><input type="time" id="a_sosSched_to"></div>
+        </div>
+        <button class="btn-secondary btn-add-line" onclick="adminSaveSosSchedule()">💾 Lưu hẹn giờ SOS</button>
+        <div class="hint" id="a_sosSchedInfo" style="color:#8a6d00;font-weight:700"></div>
+      </details>
+    </div>
     <input type="text" id="a_sosMsg" placeholder="Nội dung (tuỳ chọn)" style="margin-bottom:6px">
     <button class="btn-danger" style="width:100%;margin-bottom:10px;padding:11px" onclick="adminSendSOS()">🚨 PHÁT CHUÔNG KHẨN CẤP TỚI TẤT CẢ</button>
     <div class="grp-sec">🏬 Cửa hàng</div>
@@ -1052,6 +1067,20 @@ var supCloseEnabled = true;
 var reportVisibleToStaff = true;
 var showTonDauInClose = false;
 var supEditEnabled = false;
+var sosEnabled = true;
+var sosSchedule = { on: false, from: '00:00', to: '23:59' };
+var sosWindowOk = true;
+function applySosFab() {
+  var btn = document.querySelector('.sos-fab');
+  if (!btn) return;
+  var show = isAdminLike() || (sosEnabled && sosWindowOk);
+  btn.style.display = show ? '' : 'none';
+}
+function updateSosSchedText() {
+  var el = document.getElementById('a_sosSchedInfo');
+  if (!el) return;
+  el.textContent = sosSchedule.on ? ('⏰ SOS chỉ hiện từ ' + sosSchedule.from + ' đến ' + sosSchedule.to) : '';
+}
 function canEditStock() { return isAdmin || (myRole === 'sup' && supEditEnabled); }
 function adminSaveSupClose() {
   var on = document.getElementById('a_supClose').checked;
@@ -1551,6 +1580,10 @@ function setStockBundle(b, date) {
   if (b.showTonDauInClose !== undefined) { showTonDauInClose = !!b.showTonDauInClose; }
   if (b.supEditEnabled !== undefined) { supEditEnabled = !!b.supEditEnabled; }
   if (b.maxQuaPerLoai !== undefined) { MAX_QUA_PER_LOAI = b.maxQuaPerLoai; }
+  if (b.sosEnabled !== undefined) { sosEnabled = !!b.sosEnabled; }
+  if (b.sosSchedule) { sosSchedule = b.sosSchedule; updateSosSchedText(); }
+  if (b.sosWindowOk !== undefined) { sosWindowOk = !!b.sosWindowOk; }
+  applySosFab();
   applySalesNav();
   applyReportNav();
   if (b.now) stockClockOffset = b.now - Date.now();   // dùng giờ server để tránh sai giờ máy
@@ -2620,6 +2653,11 @@ function openAdminPanel() {
   document.getElementById('a_showTonDau').checked = showTonDauInClose;
   document.getElementById('a_supEdit').checked = supEditEnabled;
   document.getElementById('a_maxQua').value = MAX_QUA_PER_LOAI;
+  document.getElementById('a_sosEnabled').checked = sosEnabled;
+  document.getElementById('a_sosSched_on').checked = sosSchedule.on;
+  document.getElementById('a_sosSched_from').value = sosSchedule.from;
+  document.getElementById('a_sosSched_to').value = sosSchedule.to;
+  updateSosSchedText();
   fillScheduleForm();
   renderAdminLists();
   loadPresence();
@@ -2656,11 +2694,25 @@ function loadPresence() {
         return '<div class="cat-row" style="display:block"><div style="font-weight:800;word-break:break-all">' + escHtml(u.email) + '</div>'
           + '<div style="font-size:.7rem;margin:2px 0">' + status + '</div>'
           + '<div style="font-size:.68rem;color:#666">' + act + '</div>'
-          + '<div style="font-size:.7rem;margin-top:2px">' + loc + '</div></div>';
+          + '<div style="font-size:.7rem;margin-top:2px">' + loc
+          + ' &nbsp;<button class="edit-link" data-em="' + escHtml(u.email) + '" onclick="adminReqLoc(this)">🎯 Lấy vị trí ngay</button></div></div>';
       }).join('');
     })
     .withFailureHandler(function(err) { box.innerHTML = '<div class="msg error">' + escHtml(err.message) + '</div>'; })
     .getPresence();
+}
+function adminReqLoc(el) {
+  var email = el.getAttribute('data-em');
+  if (!confirm('Yêu cầu lấy vị trí ngay của:\n' + email + ' ?')) return;
+  el.disabled = true; el.textContent = 'Đang gửi...';
+  GAS_RUN
+    .withSuccessHandler(function(res) {
+      el.disabled = false; el.textContent = '🎯 Lấy vị trí ngay';
+      if (res && res.ok) showToast('Đã gửi yêu cầu. Nếu họ đang mở web/app, vị trí sẽ cập nhật trong vài giây. Bấm "Làm mới" sau ~5-10 giây.', 'success', 5000);
+      else showToast((res && res.error) || 'Lỗi', 'error');
+    })
+    .withFailureHandler(function(err) { el.disabled = false; el.textContent = '🎯 Lấy vị trí ngay'; showToast('Lỗi: ' + err.message, 'error'); })
+    .adminRequestLocation(email, adminToken);
 }
 function adminCheckSync() {
   var box = document.getElementById('a_syncList');
@@ -2737,28 +2789,115 @@ function adminToggleNameRow() {
 }
 var _sosSeen = '', _sosMap = null, _sosLayer = null, _sosFitted = false, _sosMine = false;
 
+function _getNetworkInfo() {
+  var c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+  if (!c) return '';
+  var type = c.type ? c.type : '';               // 'wifi' | 'cellular' | ... (không phải mọi trình duyệt có)
+  var eff = c.effectiveType ? c.effectiveType : ''; // '4g' | '3g' | '2g' | 'slow-2g' (ƯỚC LƯỢNG tốc độ, không phải tên mạng thật)
+  var dl = c.downlink ? (c.downlink + 'Mbps') : '';
+  var parts = [];
+  if (type) parts.push('Loại: ' + type);
+  if (eff) parts.push('Tốc độ ước lượng: ' + eff);
+  if (dl) parts.push(dl);
+  return parts.join(', ');
+}
+
+function _getDeviceInfo() {
+  var ua = navigator.userAgent || '';
+  var plat = navigator.platform || '';
+  var mem = navigator.deviceMemory ? (navigator.deviceMemory + 'GB RAM') : '';
+  var cores = navigator.hardwareConcurrency ? (navigator.hardwareConcurrency + ' lõi') : '';
+  var scr = (screen.width || '?') + 'x' + (screen.height || '?');
+  var lang = navigator.language || '';
+  var isAndroid = /Android/i.test(ua);
+  var isIOS = /iPhone|iPad|iPod/i.test(ua);
+  var isMobile = isAndroid || isIOS || /Mobi/i.test(ua);
+  var model = '';
+  var mA = /Android[^;]*;\s*([^)]+?)\s*(Build|wv)?\)/i.exec(ua);
+  if (mA && mA[1]) model = mA[1].trim();
+  if (isIOS) model = (/iPad/i.test(ua) ? 'iPad' : (/iPhone/i.test(ua) ? 'iPhone' : 'iPod')) + (/OS (\d+_\d+)/.exec(ua) ? ' (iOS ' + RegExp.$1.replace('_', '.') + ')' : '');
+  var kind = isMobile ? 'Điện thoại' : 'Máy tính (PC/Laptop)';
+  var net = _getNetworkInfo();
+  var parts = [kind];
+  if (model) parts.push(model);
+  if (plat) parts.push(plat);
+  if (scr) parts.push(scr);
+  if (mem) parts.push(mem);
+  if (cores) parts.push(cores);
+  if (net) parts.push(net);
+  if (lang) parts.push(lang);
+  parts.push(window.AndroidBridge ? 'App Android' : 'Web/Browser');
+  return { summary: parts.join(' | '), userAgent: ua, network: net };
+}
+
+// Tra IP ra vị trí tương đối (chỉ mang tính tham khảo thêm, KHÔNG chặn gửi SOS nếu lỗi/chậm)
+function _fetchIpInfo(cb) {
+  var done = false;
+  var finish = function(info) { if (done) return; done = true; cb(info || null); };
+  setTimeout(function() { finish(null); }, 2500);   // quá 2.5s thì bỏ qua, không trì hoãn SOS
+  fetch('https://ipapi.co/json/')
+    .then(function(r) { return r.json(); })
+    .then(function(d) {
+      if (!d || d.error) { finish(null); return; }
+      finish({
+        ip: d.ip || '',
+        city: d.city || '',
+        region: d.region || '',
+        country: d.country_name || '',
+        isp: d.org || d.asn || ''
+      });
+    })
+    .catch(function() { finish(null); });
+}
+
+function _askEnableGps(onRetry) {
+  showBlocker('📍 Cần bật Định vị (GPS)', '<div style="text-align:center">Vui lòng BẬT định vị (GPS) / cấp quyền Vị trí cho trang web này thì mới gửi được SOS, để đồng nghiệp xác định đúng vị trí của bạn.<br><br>Sau khi bật xong, bấm "Thử lại".</div>', false, true);
+  document.getElementById('blockerActions').style.display = '';
+  document.getElementById('blockerActions').innerHTML =
+    '<button class="btn-cancel" onclick="hideBlocker()">Huỷ</button>' +
+    '<button class="btn-confirm" onclick="hideBlocker(); (' + onRetry.toString() + ')();">🔄 Thử lại</button>';
+}
+
 function userSendSOS() {
-  if (!confirm('GỬI TÍN HIỆU CẦU CỨU tới mọi người?\n(Kèm vị trí hiện tại của bạn)')) return;
+  if (!isAdminLike() && !(sosEnabled && sosWindowOk)) {
+    showToast(!sosEnabled ? 'Chức năng SOS đang tạm tắt. Vui lòng liên hệ admin.' : 'SOS chỉ hoạt động từ ' + sosSchedule.from + ' đến ' + sosSchedule.to + '.', 'error', 5000, 'center');
+    return;
+  }
+  if (!confirm('GỬI TÍN HIỆU CẦU CỨU tới mọi người?\n(Bắt buộc có định vị GPS)')) return;
   if (!hasServer()) { showToast('(Demo) Đã gửi SOS.', 'success'); return; }
-  showToast('Đang lấy vị trí...', 'info', 2000, 'center');
+  if (!navigator.geolocation) {
+    showToast('⚠️ Thiết bị/trình duyệt này không hỗ trợ định vị. Không thể gửi SOS.', 'error', 6000, 'center');
+    return;
+  }
+  var dev = _getDeviceInfo();
   var send = function(loc) {
-    GAS_RUN
-      .withSuccessHandler(function(res) {
-        if (res && res.ok) {
-          _sosMine = true;
-          showToast('🚨 Đã gửi cầu cứu tới ' + res.sent + ' máy.' + (res.hasLoc ? '' : ' (chưa có vị trí)'), 'success', 6000, 'center');
-          setTimeout(checkSos, 1500);
-        } else showToast((res && res.error) || 'Lỗi gửi SOS', 'error', 5000, 'center');
-      })
-      .withFailureHandler(function(err) { showToast('Lỗi: ' + err.message, 'error', 5000, 'center'); })
-      .sendSOS('', loc);
+    showToast('Đang gửi SOS...', 'info', 2000, 'center');
+    _fetchIpInfo(function(ipInfo) {
+      GAS_RUN
+        .withSuccessHandler(function(res) {
+          if (res && res.ok) {
+            _sosMine = true;
+            showToast('🚨 Đã gửi cầu cứu tới ' + res.sent + ' máy.', 'success', 6000, 'center');
+            setTimeout(checkSos, 1500);
+          } else showToast((res && res.error) || 'Lỗi gửi SOS', 'error', 5000, 'center');
+        })
+        .withFailureHandler(function(err) { showToast('Lỗi: ' + err.message, 'error', 5000, 'center'); })
+        .sendSOS('', loc, dev, ipInfo);
+    });
   };
-  if (navigator.geolocation) {
+  var tryGetLocation = function() {
+    showToast('Đang lấy vị trí GPS...', 'info', 3000, 'center');
     navigator.geolocation.getCurrentPosition(
-      function(p) { send({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }); },
-      function() { send(null); },
-      { enableHighAccuracy: true, timeout: 5000, maximumAge: 15000 });
-  } else send(null);
+      function(p) {
+        send({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy });
+      },
+      function(err) {
+        _askEnableGps(tryGetLocation);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
+  };
+  tryGetLocation();
 }
 
 function checkSos() {
@@ -2910,6 +3049,25 @@ function requestLocationNow() {
 setInterval(requestLocationNow, 60000);
 window.addEventListener('load', function() { setTimeout(requestLocationNow, 500); });
 document.addEventListener('visibilitychange', function() { if (!document.hidden) requestLocationNow(); });
+
+// Phản hồi ngay khi admin bấm "Lấy vị trí ngay" cho chính mình
+function forceLocationPing() {
+  if (!hasServer() || !navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(
+    _sendLoc,
+    function() { setLocWarn('⚠️ Admin vừa yêu cầu vị trí nhưng bạn chưa bật định vị cho trang web này.'); },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+  );
+}
+function checkMyLocationRequest() {
+  if (!hasServer()) return;
+  if (typeof _tokenValid === 'function' && !_tokenValid()) return;
+  GAS_RUN
+    .withSuccessHandler(function(r) { if (r && r.requested) forceLocationPing(); })
+    .withFailureHandler(function() {})
+    .checkLocationRequest();
+}
+setInterval(checkMyLocationRequest, 15000);
 // Vừa đăng nhập Google xong (có token) là xin định vị ngay, không chờ đến chu kỳ 60s tiếp theo
 var _origSetToken = _setToken;
 _setToken = function(t) { _origSetToken(t); setTimeout(requestLocationNow, 300); };
@@ -2927,6 +3085,41 @@ function userSendSOS_OLD() {
     })
     .withFailureHandler(function(err) { showToast('Lỗi: ' + err.message, 'error', 5000, 'center'); })
     .sendSOS('');
+}
+function adminSaveSosEnabled() {
+  var on = document.getElementById('a_sosEnabled').checked;
+  var restore = function() { document.getElementById('a_sosEnabled').checked = sosEnabled; };
+  var apply = function(v) {
+    sosEnabled = !!v; applySosFab();
+    showToast(v ? 'Đã BẬT nút SOS cho nhân viên.' : 'Đã TẮT nút SOS với nhân viên.', 'success');
+  };
+  if (!hasServer()) { apply(on); return; }
+  GAS_RUN
+    .withSuccessHandler(function(res) {
+      if (res && res.ok) apply(res.on);
+      else { restore(); adminFail((res && res.error) || 'Lỗi'); }
+    })
+    .withFailureHandler(function(err) { restore(); adminFail(err); })
+    .adminSetSosEnabled(on, adminToken);
+}
+function adminSaveSosSchedule() {
+  var from = document.getElementById('a_sosSched_from').value;
+  var to = document.getElementById('a_sosSched_to').value;
+  var on = document.getElementById('a_sosSched_on').checked;
+  if (on && (!from || !to)) { showToast('Vui lòng chọn đủ giờ bắt đầu và kết thúc.', 'error'); return; }
+  var sched = { on: on, from: from || '00:00', to: to || '23:59' };
+  var apply = function(sc) {
+    sosSchedule = sc; updateSosSchedText(); applySosFab();
+    showToast('Đã lưu hẹn giờ SOS.', 'success');
+  };
+  if (!hasServer()) { apply(sched); return; }
+  GAS_RUN
+    .withSuccessHandler(function(res) {
+      if (res && res.ok) apply(res.schedule);
+      else adminFail((res && res.error) || 'Lỗi');
+    })
+    .withFailureHandler(adminFail)
+    .adminSetSosSchedule(sched, adminToken);
 }
 function adminSendSOS() {
   if (!confirm('Phát chuông KHẨN CẤP tới TẤT CẢ máy đang cài app?')) return;
