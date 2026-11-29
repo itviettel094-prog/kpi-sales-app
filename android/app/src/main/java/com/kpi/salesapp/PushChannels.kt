@@ -12,6 +12,7 @@ object PushChannels {
     const val OPEN = "sup_open_v2"
     const val CLOSE = "sup_close_v2"
     const val SOS = "sos_v1"
+    const val MISSING = "missing_v1"
 
     private var player: android.media.MediaPlayer? = null
 
@@ -65,5 +66,13 @@ object PushChannels {
         sos.setBypassDnd(true)
         sos.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         nm.createNotificationChannel(sos)
+
+        val missing = NotificationChannel(MISSING, "Cảnh báo mất liên lạc", NotificationManager.IMPORTANCE_HIGH)
+        missing.setSound(null, null)   // âm thanh do app tự phát bằng MediaPlayer (giống các loại khác)
+        missing.enableVibration(true)
+        missing.vibrationPattern = longArrayOf(0, 500, 200, 500)
+        missing.setBypassDnd(true)   // cũng cần vượt DND vì đây là tình huống khẩn
+        missing.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        nm.createNotificationChannel(missing)
     }
 }
