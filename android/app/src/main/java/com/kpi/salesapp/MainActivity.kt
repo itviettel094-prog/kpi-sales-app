@@ -99,6 +99,10 @@ private const val SHIM_JS = """
     adminSetMapVisible: ['adminSetMapVisible', D, function (a) { return { on: a[0] }; }],
     adminSetMissingAlertEnabled: ['adminSetMissingAlertEnabled', D, function (a) { return { on: a[0] }; }],
     adminSetMissingAlertMin: ['adminSetMissingAlertMin', D, function (a) { return { minutes: a[0] }; }],
+    adminSetSosEnabled: ['adminSetSosEnabled', D, function (a) { return { on: a[0] }; }],
+    adminSetSosSchedule: ['adminSetSosSchedule', D, function (a) { return { sched: a[0] }; }],
+    getSosMap:          ['getSosMap', V, function (a) { return {}; }],
+    endSos:             ['endSos', D, function (a) { return {}; }],
     sendSOS:            ['sendSOS', D, function (a) {
       var loc = a[1] || null;
       var dev = a[2] || null;
