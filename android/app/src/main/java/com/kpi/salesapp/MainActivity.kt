@@ -99,6 +99,7 @@ private const val SHIM_JS = """
     adminSetMapVisible: ['adminSetMapVisible', D, function (a) { return { on: a[0] }; }],
     adminSetMissingAlertEnabled: ['adminSetMissingAlertEnabled', D, function (a) { return { on: a[0] }; }],
     adminSetMissingAlertMin: ['adminSetMissingAlertMin', D, function (a) { return { minutes: a[0] }; }],
+    adminSetMaxQuaLon: ['adminSetMaxQuaLon', D, function (a) { return { n: a[0] }; }],
     adminSetSosEnabled: ['adminSetSosEnabled', D, function (a) { return { on: a[0] }; }],
     adminSetSosSchedule: ['adminSetSosSchedule', D, function (a) { return { sched: a[0] }; }],
     getSosMap:          ['getSosMap', V, function (a) { return {}; }],
@@ -247,6 +248,7 @@ class MainActivity : AppCompatActivity() {
         """.trimIndent()
 
         val html = assets.open("index.html").bufferedReader().use { it.readText() }
+            .replace("<script src=\"https://accounts.google.com/gsi/client\" async defer></script>", "")
             .replaceFirst("<head>", "<head><script>$SHIM_JS</script><script>$deviceInfoJs</script>")
         webView.loadDataWithBaseURL("https://appassets.local/", html, "text/html", "UTF-8", null)
 
@@ -275,6 +277,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     inner class Bridge {
+        @JavascriptInterface
+        fun openExternal(url: String) {
+            runOnUiThread {
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Exception) { }
+            }
+        }
         @JavascriptInterface
         fun ensureGpsBeforeSos() {
             runOnUiThread { ensureGpsOn() }
