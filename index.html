@@ -221,6 +221,7 @@ details.fold[open] > summary { margin-bottom:8px; }
         <button id="navSales" onclick="switchView('sales')">2️⃣ KPI bán hàng</button>
         <button id="navHistory" onclick="switchView('history')">3️⃣ Lịch sử</button>
         <button id="navReport" onclick="switchView('report')">4️⃣ Báo cáo<span id="repBadge" class="badge" style="display:none">0</span></button>
+        <button id="navCong" onclick="window.open('https://itviettel094-prog.github.io/Chamconghabeco/','_blank')" style="background:#e8f5e9">🕒 Chấm công</button>
       </div>
 
       <!-- VIEW: SALES (kiểu thu ngân) -->
@@ -2997,7 +2998,16 @@ function doSendSOS() {
         send({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy });
       },
       function(err) {
-        _askEnableGps(tryGetLocation);
+        if (err && err.code === 1) { _askEnableGps(tryGetLocation); return; }
+        // Hết giờ / tín hiệu yếu: thử nhanh bằng WiFi/trạm BTS, không báo nhầm là chưa bật GPS
+        navigator.geolocation.getCurrentPosition(
+          function(p2) { send({ lat: p2.coords.latitude, lng: p2.coords.longitude, acc: p2.coords.accuracy }); },
+          function(err2) {
+            if (err2 && err2.code === 1) _askEnableGps(tryGetLocation);
+            else showToast('Chưa lấy được vị trí (tín hiệu yếu). Hãy ra chỗ thoáng rồi bấm SOS lại.', 'error', 6000, 'center');
+          },
+          { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 }
+        );
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
     );
@@ -3061,11 +3071,17 @@ function renderSos(d) {
       + (p.distKm !== null ? ' — <span style="color:#dc3545">' + p.distKm + ' km</span>' : '') + '</div>'
       + '<div style="font-size:.68rem;color:#666;word-break:break-all">' + escHtml(p.email) + '</div>'
       + '<div style="font-size:.7rem;color:' + (stale ? '#dc3545' : '#1e7e34') + '">'
-      + (stale ? '⚠️ Vị trí cũ ' : '📍 ') + agoText(p.ageMs) + ' trước' + nav + '</div></div>';
+      + (stale ? '⚠️ Vị trí cũ ' : '📍 ') + agoText(p.ageMs) + ' trước' + nav + '</div>' + ringTag(p.ring) + '</div>';
   }).join('');
   if (d.noLoc.length) html += '<div class="hint" style="text-align:left">Chưa có vị trí: '
     + d.noLoc.map(function(p) { return escHtml(p.tag + ' ' + p.email); }).join('; ') + '</div>';
   document.getElementById('sosList').innerHTML = html || '<div class="hint">Chưa có ai chia sẻ vị trí.</div>';
+}
+
+function ringTag(r) {
+  if (r === 'ringing') return '<div style="font-size:.74rem;color:#dc3545;font-weight:800">🔔 Đang đổ chuông</div>';
+  if (r === 'stopped') return '<div style="font-size:.74rem;color:#888;font-weight:800">🔕 Đã tắt chuông</div>';
+  return '<div style="font-size:.7rem;color:#aaa">Chưa có phản hồi</div>';
 }
 
 function closeSosMap() { document.getElementById('sosModal').classList.remove('open'); }
