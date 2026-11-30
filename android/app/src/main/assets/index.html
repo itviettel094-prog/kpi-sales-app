@@ -221,7 +221,7 @@ details.fold[open] > summary { margin-bottom:8px; }
         <button id="navSales" onclick="switchView('sales')">2️⃣ KPI bán hàng</button>
         <button id="navHistory" onclick="switchView('history')">3️⃣ Lịch sử</button>
         <button id="navReport" onclick="switchView('report')">4️⃣ Báo cáo<span id="repBadge" class="badge" style="display:none">0</span></button>
-        <button id="navCong" onclick="window.open('https://itviettel094-prog.github.io/Chamconghabeco/','_blank')" style="background:#e8f5e9">🕒 Chấm công</button>
+        <button id="navCong" onclick="openCong(event)" style="background:#e8f5e9">🕒 Chấm công</button>
       </div>
 
       <!-- VIEW: SALES (kiểu thu ngân) -->
@@ -812,7 +812,8 @@ function loadInit() {
 function isMyLocked() { return !isAdmin && myRole !== 'admin' && myLockUntil > 0 && stockNow() < myLockUntil; }
 function applyNavLock() {
   var locked = isMyLocked();
-  var supBlocked = !isAdminLike() && myRole === 'sup' && !supOpenEnabled && !supCloseEnabled; document.getElementById('navStock').style.display = (locked || supBlocked) ? 'none' : ''; if (supBlocked && document.getElementById('view-stock').style.display !== 'none') switchView((salesEnabled || isAdmin) ? 'sales' : 'history');
+  var supBlocked = !isAdminLike() && myRole === 'sup' && !supOpenEnabled && !supCloseEnabled; document.getElementById('navStock').style.display = (locked || supBlocked) ? 'none' : '';
+if (isAdmin || myRole === 'admin') document.getElementById('navStock').style.display = ''; if (supBlocked && document.getElementById('view-stock').style.display !== 'none') switchView((salesEnabled || isAdmin) ? 'sales' : 'history');
   var info = document.getElementById('lockInfo');
   if (locked) {
     info.textContent = '⏳ Bạn đã nhập Tồn đầu. Nút Tồn đầu/cuối sẽ hiện lại lúc ' + fmtClock(myLockUntil) + '.';
@@ -1291,6 +1292,15 @@ function adminSaveViewScope() {
 }
 
 /* ===== ĐIỀU HƯỚNG ===== */
+function openCong(ev) {
+  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
+  var url = 'https://itviettel094-prog.github.io/Chamconghabeco/';
+  if (window.AndroidBridge && typeof AndroidBridge.openExternal === 'function') {
+    try { AndroidBridge.openExternal(url); return; } catch (e) {}
+  }
+  var w = window.open(url, '_blank', 'noopener');
+  if (!w) { showToast('App chưa hỗ trợ mở link ngoài, hãy cập nhật APK.', 'error', 5000, 'center'); }
+}
 function switchView(view) {
   ['sales','stock','history','report'].forEach(function(v){
     document.getElementById('view-'+v).style.display = (v===view) ? '' : 'none';
