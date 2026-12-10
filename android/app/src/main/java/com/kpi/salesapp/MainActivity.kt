@@ -262,7 +262,105 @@ class MainActivity : AppCompatActivity() {
         askBadgePermission()
         requestDndAccessIfNeeded()
     }
+    // ===== CẬP NHẬT APP =====
+    private var updateDialogShown = false
+    private var updateDialog: AlertDialog? = null
+    private var dlReceiver: android.content.BroadcastReceiver? = null
+    private var downloadId = -1L
+    private var pendingApk: java.io.File? = null
 
+    private fun appVersionCode(): Long = try {
+        androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(packageManager.getPackageInfo(packageName, 0))
+    } catch (e: Exception) { 0L }
+
+    private fun appVersionName(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: ""
+    } catch (e: Exception) { "" }
+
+    private fun canInstallApk(): Boolean =
+        Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls()
+
+    private fun checkAppUpdate() {
+        // Đã tải xong từ trước nhưng đang chờ người dùng cấp quyền "cài app lạ" -> cài tiếp
+        pendingApk?.let { if (canInstallApk()) { pendingApk = null; installApk(it); return } }
+        if (updateDialogShown || updateDialog?.isShowing == true) return
+        lifecycleScope.launch {
+            try {
+                val r = ApiClient.call(execUrl, "getAppUpdate", freshToken(), JSONObject())
+                if (!r.optBoolean("ok")) return@launch
+                val cur = appVersionCode()
+                val latest = r.optLong("latestCode")
+                val url = r.optString("url")
+                if (url.isEmpty() || latest <= cur) return@launch
+                val force = r.optLong("minCode") > cur
+                if (!force) updateDialogShown = true
+                val notes = r.optString("notes")
+                val b = AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Có phiên bản mới " + r.optString("latestName"))
+                    .setMessage((if (notes.isNotEmpty()) notes + "\n\n" else "") +
+                        "Bạn đang dùng bản " + appVersionName() + ". Bấm Cập nhật, app sẽ tải bản mới ở nền rồi mở màn hình cài đặt.")
+                    .setPositiveButton("Cập nhật") { _, _ -> startUpdateDownload(url) }
+                    .setCancelable(!force)
+                if (!force) b.setNegativeButton("Để sau", null)
+                updateDialog = b.show()
+            } catch (e: Exception) { }
+        }
+    }
+
+    private fun startUpdateDownload(url: String) {
+        try {
+            val file = java.io.File(getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "kpi-update.apk")
+            if (file.exists()) file.delete()
+            val dm = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
+            val req = android.app.DownloadManager.Request(Uri.parse(url))
+                .setTitle("Cập nhật KPI Bán Hàng")
+                .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalFilesDir(this, android.os.Environment.DIRECTORY_DOWNLOADS, "kpi-update.apk")
+            downloadId = dm.enqueue(req)
+            Toast.makeText(this, "Đang tải bản mới ở nền...", Toast.LENGTH_LONG).show()
+            try { dlReceiver?.let { unregisterReceiver(it) } } catch (e: Exception) { }
+            dlReceiver = object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: android.content.Context?, i: Intent?) {
+                    if (i?.getLongExtra(android.app.DownloadManager.EXTRA_DOWNLOAD_ID, -1L) != downloadId) return
+                    val q = android.app.DownloadManager.Query().setFilterById(downloadId)
+                    dm.query(q).use { cur ->
+                        if (cur.moveToFirst() &&
+                            cur.getInt(cur.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS)) == android.app.DownloadManager.STATUS_SUCCESSFUL) {
+                            installApk(file)
+                        } else {
+                            Toast.makeText(this@MainActivity, "Tải bản cập nhật thất bại, thử lại sau.", Toast.LENGTH_LONG).show()
+                            updateDialogShown = false
+                        }
+                    }
+                }
+            }
+            ContextCompat.registerReceiver(this, dlReceiver,
+                android.content.IntentFilter(android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE),
+                ContextCompat.RECEIVER_EXPORTED)
+        } catch (e: Exception) {
+            Toast.makeText(this, "Không tải được: " + e.message, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun installApk(file: java.io.File) {
+        if (!file.exists()) return
+        if (!canInstallApk()) {
+            pendingApk = file
+            Toast.makeText(this, "Hãy bật \"Cho phép từ nguồn này\" rồi quay lại app để cài tiếp.", Toast.LENGTH_LONG).show()
+            try {
+                startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            } catch (e: Exception) { }
+            return
+        }
+        try {
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+            startActivity(Intent(Intent.ACTION_VIEW)
+                .setDataAndType(uri, "application/vnd.android.package-archive")
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            Toast.makeText(this, "Không mở được trình cài đặt: " + e.message, Toast.LENGTH_LONG).show()
+        }
+    }
     // ===== THÔNG BÁO ĐẨY (FCM) =====
     private val notifPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
@@ -277,7 +375,7 @@ class MainActivity : AppCompatActivity() {
     private fun registerPushToken() {
         FirebaseMessaging.getInstance().token.addOnSuccessListener { t ->
             lifecycleScope.launch {
-                try { ApiClient.call(execUrl, "registerPush", freshToken(), JSONObject().put("token", t)) } catch (e: Exception) { }
+                try { ApiClient.call(execUrl, "registerPush", freshToken(), JSONObject().put("token", t).put("ver", appVersionName()).put("code", appVersionCode())) } catch (e: Exception) { }
             }
         }
     }
@@ -555,15 +653,14 @@ class MainActivity : AppCompatActivity() {
         ShortcutBadger.removeCount(this)
         super.onStart()
         setupPush()
-        registerPushToken()
-        startLocationService()
+                registerPushToken(); checkAppUpdate()
         ensureGpsOn()
     }
 
     override fun onDestroy() {
         super.onDestroy()
         mediaPlayer?.release()
-        mediaPlayer = null
+                mediaPlayer = null; try { dlReceiver?.let { unregisterReceiver(it) } } catch (e: Exception) { }
     }
 
     private fun goLogin() {
