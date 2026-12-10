@@ -2784,6 +2784,32 @@ function openAdminPanel() {
   renderAdminLists();
   loadPresence();
   document.getElementById('adminModal').classList.add('open');
+  refreshAdminToggles();
+}
+function refreshAdminToggles() {
+  var date = document.getElementById('k_date').value || todayStr();
+  fetchStockBundle(date, function() { fillAdminToggles(); });
+}
+function fillAdminToggles() {
+  document.getElementById('a_delay').value = Math.round(CLOSE_DELAY_MS / 60000);
+  document.getElementById('a_supLink').checked = supLinkVisible;
+  document.getElementById('a_pgClose').checked = pgCloseEnabled;
+  document.getElementById('a_pgSales').checked = pgSalesVisible;
+  document.getElementById('a_viewOwn').checked = viewOwnOnly;
+  document.getElementById('a_supOwn').checked = supOwnOnly;
+  document.getElementById('a_supSlide').checked = supSlideVisible;
+  document.getElementById('a_mapVisible').checked = mapVisibleToSup;
+  document.getElementById('a_supOpen').checked = supOpenEnabled;
+  document.getElementById('a_supClose').checked = supCloseEnabled;
+  document.getElementById('a_reportVisible').checked = reportVisibleToStaff;
+  document.getElementById('a_showTonDau').checked = showTonDauInClose;
+  document.getElementById('a_supEdit').checked = supEditEnabled;
+  document.getElementById('a_maxQua').value = MAX_QUA_PER_LOAI;
+  document.getElementById('a_sosEnabled').checked = sosEnabled;
+  document.getElementById('a_sosSched_on').checked = sosSchedule.on;
+  document.getElementById('a_sosSched_from').value = sosSchedule.from;
+  document.getElementById('a_sosSched_to').value = sosSchedule.to;
+  fillScheduleForm();
 }
 function agoText(ms) {
   var s = Math.max(0, Math.round(ms / 1000));
