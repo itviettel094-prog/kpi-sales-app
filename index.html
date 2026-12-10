@@ -1106,6 +1106,7 @@ var supOpenEnabled = true;
 var supCloseEnabled = true;
 var pgCloseEnabled = true;
 var pgSalesVisible = false;
+var myOpenToday = false;
 var reportVisibleToStaff = true;
 var showTonDauInClose = false;
 var supEditEnabled = false;
@@ -1223,7 +1224,7 @@ function applySupLink() {
   if (el) el.style.display = show ? '' : 'none';
 }
 function applySalesNav() {
-  var show = salesEnabled || isAdmin || myRole === 'admin';
+  var show = (salesEnabled || isAdmin || myRole === 'admin') && (isAdminLike() || myRole === 'sup' || myOpenToday);
   document.getElementById('navSales').style.display = show ? '' : 'none';
   if (!show && document.getElementById('view-sales').style.display !== 'none') {
     switchView(isMyLocked() ? 'history' : 'stock');
@@ -1694,6 +1695,7 @@ function setStockBundle(b, date) {
   if (b.supCloseEnabled !== undefined) { supCloseEnabled = !!b.supCloseEnabled; }
   if (b.pgCloseEnabled !== undefined) { pgCloseEnabled = !!b.pgCloseEnabled; }
   if (b.pgSalesVisible !== undefined) { pgSalesVisible = !!b.pgSalesVisible; }
+  if (b.myOpenToday !== undefined) { myOpenToday = !!b.myOpenToday; }
   if (b.reportVisibleToStaff !== undefined) { reportVisibleToStaff = !!b.reportVisibleToStaff; }
   if (b.showTonDauInClose !== undefined) { showTonDauInClose = !!b.showTonDauInClose; }
   if (b.supEditEnabled !== undefined) { supEditEnabled = !!b.supEditEnabled; }
