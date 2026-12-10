@@ -12,8 +12,9 @@ android {
         applicationId = "com.kpi.salesapp"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        val buildNum = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
+        versionCode = buildNum
+        versionName = "1.$buildNum"
     }
 
     signingConfigs {
