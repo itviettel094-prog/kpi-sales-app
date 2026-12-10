@@ -102,6 +102,8 @@ private const val SHIM_JS = """
     adminSetMissingAlertMin: ['adminSetMissingAlertMin', D, function (a) { return { minutes: a[0] }; }],
     adminSetMaxQuaLon: ['adminSetMaxQuaLon', D, function (a) { return { n: a[0] }; }],
     adminSetSosEnabled: ['adminSetSosEnabled', D, function (a) { return { on: a[0] }; }],
+    adminSetPgSalesVisible: ['adminSetPgSalesVisible', D, function (a) { return { on: a[0] }; }],
+    adminSetPgCloseEnabled: ['adminSetPgCloseEnabled', D, function (a) { return { on: a[0] }; }],
     adminSetSosSchedule: ['adminSetSosSchedule', D, function (a) { return { sched: a[0] }; }],
     adminGetSlSheets:   ['adminGetSlSheets', D, function (a) { return {}; }],
     adminSetSlConfig:   ['adminSetSlConfig', D, function (a) { return { cfg: a[0] }; }],
