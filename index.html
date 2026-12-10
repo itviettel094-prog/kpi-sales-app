@@ -2474,7 +2474,7 @@ function offBlock(st, date) {
     '-          Lý do: ' + reason + '.'
   ];
 }
-function storeNo(st) { var s = normSup((storeInfo[st] || {}).sup); var list = storesList.filter(function(x) { return normSup((storeInfo[x] || {}).sup) === s; }); return list.indexOf(st) + 1; } function slProductKey(p) { var s = String(p || '').trim().toLowerCase(); if (s.indexOf('premium') !== -1) return 'premium'; if (s.indexOf('sleek') !== -1) return 'sleek'; if (s.indexOf('trúc bạch') !== -1 || s.indexOf('truc bach') !== -1) return 'trucbach'; if (s.indexOf('bia hơi') !== -1 || s.indexOf('bia hoi') !== -1) return 'biahoi'; if (s.indexOf('hà nội') !== -1 || s.indexOf('ha noi') !== -1) return 'hn'; return null; }
+function storeNo(st) { var s = normSup((storeInfo[st] || {}).sup); var list = storesList.filter(function(x) { return normSup((storeInfo[x] || {}).sup) === s; }); return list.indexOf(st) + 1; } function slProductKey(p) { var s = String(p || '').trim().toLowerCase(); if (s.indexOf('premium') !== -1) return 'premium'; if (s.indexOf('sleek') !== -1) return 'sleek'; if (s.indexOf('trúc bạch') !== -1 || s.indexOf('truc bach') !== -1) return 'trucbach'; if (s.indexOf('bia hơi') !== -1 || s.indexOf('bia hoi') !== -1) return 'biahoi'; if (s.indexOf('hà nội') !== -1 || s.indexOf('ha noi') !== -1) return 'hn'; if (/\bhn\b/.test(s)) return 'hn'; return null; }
 
 
 
