@@ -448,9 +448,10 @@ details.fold[open] > summary { margin-bottom:8px; }
 <details class="fold" style="margin-bottom:8px">
   <summary class="grp-sec" style="margin:0">🛒 Nút "KPI bán hàng" &amp; 📊 Nút "Báo cáo"</summary>
   <div class="sch-box">
-    <div class="hint" style="text-align:left;margin:0 0 6px">Chỉ những email dưới đây (mỗi dòng 1 email) mới thấy nút <b>"2️⃣ KPI bán hàng"</b> để nhập trực tiếp. Email KHÔNG có trong danh sách sẽ KHÔNG thấy nút này — họ chỉ cần nhập <b>Tồn đầu / Tồn cuối</b>, hệ thống sẽ <b>tự tính số bán</b> (Tồn đầu − Tồn cuối). Admin luôn dùng được, không cần thêm vào danh sách.</div>
-    <textarea id="a_salesEmails" rows="4" style="width:100%;box-sizing:border-box;border:1.5px solid #28a745;border-radius:8px;padding:8px;font-size:.78rem;font-family:inherit" placeholder="nv1@gmail.com&#10;nv2@gmail.com"></textarea>
-    <button class="btn-secondary btn-add-line" style="margin-top:6px" onclick="adminSaveSalesEmails()">💾 Lưu danh sách</button>
+    <label class="sw"><input type="checkbox" id="a_pgSales" onchange="adminSavePgSales()"> <span>Hiện nút "2️⃣ KPI bán hàng" cho PG</span></label>
+    <div class="hint" style="text-align:left;margin:0 0 8px">Tắt: PG không thấy nút KPI bán hàng, chỉ nhập Tồn đầu / Tồn cuối, hệ thống tự tính số bán. Admin và Sup luôn thấy.</div>
+    <label class="sw"><input type="checkbox" id="a_pgClose" onchange="adminSavePgClose()"> <span>Cho PG nhập Tồn cuối</span></label>
+    <div class="hint" style="text-align:left;margin:0 0 8px">Tắt: PG không còn thấy nút Tồn cuối và server cũng không cho lưu. Admin và Sup không bị ảnh hưởng.</div>
     <label class="sw" style="margin-top:10px"><input type="checkbox" id="a_reportVisible" onchange="adminSaveReportVisible()"> <span>Hiện nút Báo cáo cho nhân viên (PG)</span></label>
     <div class="hint" style="text-align:left;margin:0">Tắt nút Báo cáo: nút "4️⃣ Báo cáo" sẽ ẩn hẳn với nhân viên (PG). Sup và Admin luôn thấy.</div>
   </div>
@@ -1102,6 +1103,8 @@ var salesEnabled = true;
 var supSlideVisible = false;
 var supOpenEnabled = true;
 var supCloseEnabled = true;
+var pgCloseEnabled = true;
+var pgSalesVisible = false;
 var reportVisibleToStaff = true;
 var showTonDauInClose = false;
 var supEditEnabled = false;
@@ -1253,6 +1256,38 @@ function loadSalesEmails() {
     })
     .withFailureHandler(function() {})
     .adminGetSalesAllowedEmails(adminToken);
+}
+function adminSavePgSales() {
+  var on = document.getElementById('a_pgSales').checked;
+  var restore = function() { document.getElementById('a_pgSales').checked = pgSalesVisible; };
+  var apply = function(v) {
+    pgSalesVisible = !!v;
+    showToast(v ? 'PG đã thấy nút KPI bán hàng.' : 'Đã ẨN nút KPI bán hàng với PG.', 'success');
+  };
+  if (!hasServer()) { apply(on); return; }
+  GAS_RUN
+    .withSuccessHandler(function(res) {
+      if (res && res.ok) apply(res.on);
+      else { restore(); adminFail((res && res.error) || 'Lỗi'); }
+    })
+    .withFailureHandler(function(err) { restore(); adminFail(err); })
+    .adminSetPgSalesVisible(on, adminToken);
+}
+function adminSavePgClose() {
+  var on = document.getElementById('a_pgClose').checked;
+  var restore = function() { document.getElementById('a_pgClose').checked = pgCloseEnabled; };
+  var apply = function(v) {
+    pgCloseEnabled = !!v; renderStockProductSelect(); refreshStockMode();
+    showToast(v ? 'PG đã được nhập Tồn cuối.' : 'Đã TẮT nhập Tồn cuối với PG.', 'success');
+  };
+  if (!hasServer()) { apply(on); return; }
+  GAS_RUN
+    .withSuccessHandler(function(res) {
+      if (res && res.ok) apply(res.on);
+      else { restore(); adminFail((res && res.error) || 'Lỗi'); }
+    })
+    .withFailureHandler(function(err) { restore(); adminFail(err); })
+    .adminSetPgCloseEnabled(on, adminToken);
 }
 function adminSaveReportVisible() {
   var on = document.getElementById('a_reportVisible').checked;
@@ -1583,6 +1618,7 @@ function stockEligibleRaw(p, mode) {
   var full = stockStatus.full.indexOf(p) !== -1;
   if (mode === 'open' && myRole === 'sup' && !supOpenEnabled && !isAdminLike()) return false;
   if (mode === 'open') return isAdminLike() ? !started : (stockStatus.started.length === 0 && !started);   // nhân viên: cửa hàng đã nhập Tồn đầu hôm nay thì khoá; admin không bị khoá
+  if (mode === 'close' && myRole === 'staff' && !pgCloseEnabled && !isAdminLike()) return false;
   if (mode === 'close' && myRole === 'sup' && !supCloseEnabled && !isAdminLike()) return false;
   return started && !full && (isAdminLike() || stockNow() >= unlockAt(p));
 }
@@ -1655,6 +1691,8 @@ function setStockBundle(b, date) {
   if (b.mapVisibleToSup !== undefined) { mapVisibleToSup = !!b.mapVisibleToSup; applyMapFab(); }
   if (b.supOpenEnabled !== undefined) { supOpenEnabled = !!b.supOpenEnabled; }
   if (b.supCloseEnabled !== undefined) { supCloseEnabled = !!b.supCloseEnabled; }
+  if (b.pgCloseEnabled !== undefined) { pgCloseEnabled = !!b.pgCloseEnabled; }
+  if (b.pgSalesVisible !== undefined) { pgSalesVisible = !!b.pgSalesVisible; }
   if (b.reportVisibleToStaff !== undefined) { reportVisibleToStaff = !!b.reportVisibleToStaff; }
   if (b.showTonDauInClose !== undefined) { showTonDauInClose = !!b.showTonDauInClose; }
   if (b.supEditEnabled !== undefined) { supEditEnabled = !!b.supEditEnabled; }
@@ -1800,6 +1838,7 @@ function refreshStockMode() {
     else if (waiting.length) msg = '✅ Đã nhập xong <span class="pill pill-open">TỒN ĐẦU</span>. <span class="pill pill-close">TỒN CUỐI</span> sẽ mở lúc <b>' + fmtClock(nextUnlock) + '</b> (sau ' + delayLabel() + ').';
     else if (myRole === 'sup' && !supOpenEnabled && !stockStatus.started.length) msg = '🔒 Admin đang tạm đóng nhập <span class="pill pill-open">TỒN ĐẦU</span> với Sup.';
     else if (myRole === 'sup' && !supCloseEnabled && stockStatus.started.length && !closeRaw) msg = '🔒 Admin đang tạm đóng nhập <span class="pill pill-close">TỒN CUỐI</span> với Sup.';
+    else if (myRole === 'staff' && !pgCloseEnabled && stockStatus.started.length && !closeRaw) msg = '🔒 Admin đang tạm đóng nhập <span class="pill pill-close">TỒN CUỐI</span> với PG.';
     else msg = '✅ Cửa hàng này đã nhập đủ Tồn đầu & Tồn cuối ngày ' + escHtml(date) + '.';
   } else {
     msg = 'Đang nhập ' + pill;
@@ -2723,7 +2762,7 @@ function openAdminPanel() {
   document.getElementById('a_delay').value = Math.round(CLOSE_DELAY_MS / 60000);
   document.getElementById('a_showName').checked = (lsGet('showNameRow') === '1');
   document.getElementById('a_supLink').checked = supLinkVisible;
-  loadSalesEmails();
+  document.getElementById('a_pgClose').checked = pgCloseEnabled; document.getElementById('a_pgSales').checked = pgSalesVisible;
   document.getElementById('a_viewOwn').checked = viewOwnOnly;
   document.getElementById('a_supOwn').checked = supOwnOnly;
   document.getElementById('a_syncDate').value = todayStr();
