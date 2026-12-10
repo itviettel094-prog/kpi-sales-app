@@ -509,6 +509,20 @@ details.fold[open] > summary { margin-bottom:8px; }
       <button class="btn-secondary btn-add-line" onclick="loadPresence()">🔄 Làm mới</button>
       <div id="a_presence"></div>
     </details>
+<details class="fold" style="margin-bottom:8px" open>
+  <summary class="grp-sec" style="margin:0">📊 Nơi đổ dữ liệu sản lượng</summary>
+  <div class="sch-box">
+    <div class="hint" id="a_slFile" style="text-align:left;margin:0 0 6px"></div>
+    <button class="btn-secondary btn-add-line" onclick="adminLoadSlSheets()">🔄 Tải danh sách sheet</button>
+    <div class="input-group"><label class="input-label">Sheet đổ dữ liệu</label><select id="a_slSheet"></select></div>
+    <div class="input-group" style="margin-top:6px"><label class="input-label">Dòng bắt đầu dữ liệu</label><input type="number" id="a_slStart" min="2" max="1000"></div>
+    <label class="sw" style="margin-top:8px"><input type="checkbox" id="a_slOverwrite"> <span>Ghi đè dữ liệu (không cộng dồn)</span></label>
+    <button class="btn-secondary btn-add-line" onclick="adminSaveSlConfig()">💾 Lưu nơi đổ dữ liệu</button>
+    <div class="input-group" style="margin-top:6px"><label class="input-label">Ngày cần đổ dữ liệu</label><input type="date" id="a_slDate"></div>
+    <button class="btn-submit" style="margin-top:8px" id="a_slPushBtn" onclick="adminPushSl()">📤 Lưu &amp; đổ dữ liệu sang sheet đã chọn</button>
+    <div id="a_slResult" style="margin-top:8px"></div>
+  </div>
+</details>
 <div class="grp-sec">🔗 Kiểm tra đồng bộ "Nhập sản lượng"</div>
     <div class="row row-ds">
       <div class="input-group"><input type="date" id="a_syncDate"></div>
@@ -1499,7 +1513,9 @@ function buildSavedHtml(res, mode) {
     h += '<div class="rowline">🛒 Sheet <b>"' + escHtml(s.sheetBanHang || 'Bán hàng') + '"</b>: '
        + (bh.length ? 'dòng <b>' + bh.join(', ') + '</b>' : 'không có dòng mới (sản phẩm đã được nhập trước đó)') + '</div>';
     var sl = s.sanLuong;
-    if (sl && sl.ok) {
+    if (sl && sl.skipped) {
+      h += '<div class="rowline">📊 File sản lượng: ⏳ Đã lưu, chờ admin đổ dữ liệu.</div>';
+    } else if (sl && sl.ok) {
       h += '<div class="rowline">📊 Sheet <b>"' + escHtml(s.slSheet || 'Nhập sản lượng') + '"</b>: dòng <b>' + sl.row + '</b></div>';
     } else {
       h += '<div class="rowline" style="border-color:#dc3545;background:#fdecee">📊 Sheet <b>"Nhập sản lượng"</b>: ⚠️ CHƯA đồng bộ'
@@ -2370,7 +2386,7 @@ function offBlock(st, date) {
     '-          Lý do: ' + reason + '.'
   ];
 }
-function storeNo(st) { var s = normSup((storeInfo[st] || {}).sup); var list = storesList.filter(function(x) { return normSup((storeInfo[x] || {}).sup) === s; }); return list.indexOf(st) + 1; } function slProductKey(p) { var s = String(p || '').trim().toLowerCase(); if (s.indexOf('premium') !== -1) return 'premium'; if (s.indexOf('sleek') !== -1) return 'sleek'; if (s.indexOf('trúc bạch') !== -1 || s.indexOf('truc bach') !== -1) return 'trucbach'; if (s.indexOf('bia hơi') !== -1 || s.indexOf('bia hoi') !== -1) return 'biahoi'; return null; }
+function storeNo(st) { var s = normSup((storeInfo[st] || {}).sup); var list = storesList.filter(function(x) { return normSup((storeInfo[x] || {}).sup) === s; }); return list.indexOf(st) + 1; } function slProductKey(p) { var s = String(p || '').trim().toLowerCase(); if (s.indexOf('premium') !== -1) return 'premium'; if (s.indexOf('sleek') !== -1) return 'sleek'; if (s.indexOf('trúc bạch') !== -1 || s.indexOf('truc bach') !== -1) return 'trucbach'; if (s.indexOf('bia hơi') !== -1 || s.indexOf('bia hoi') !== -1) return 'biahoi'; if (s.indexOf('hà nội') !== -1 || s.indexOf('ha noi') !== -1) return 'hn'; return null; }
 
 
 
@@ -2711,6 +2727,7 @@ function openAdminPanel() {
   document.getElementById('a_viewOwn').checked = viewOwnOnly;
   document.getElementById('a_supOwn').checked = supOwnOnly;
   document.getElementById('a_syncDate').value = todayStr();
+  document.getElementById('a_slDate').value = todayStr();
   document.getElementById('a_supSlide').checked = supSlideVisible;
   document.getElementById('a_mapVisible').checked = mapVisibleToSup;
   document.getElementById('a_supOpen').checked = supOpenEnabled;
@@ -2724,7 +2741,7 @@ function openAdminPanel() {
   document.getElementById('a_sosSched_from').value = sosSchedule.from;
   document.getElementById('a_sosSched_to').value = sosSchedule.to;
   updateSosSchedText();
-  fillScheduleForm();
+  fillScheduleForm(); adminLoadSlSheets();
   renderAdminLists();
   loadPresence();
   document.getElementById('adminModal').classList.add('open');
@@ -3272,6 +3289,69 @@ function adminSendSOS() {
     })
     .withFailureHandler(adminFail)
     .adminSendSOS(document.getElementById('a_sosMsg').value, adminToken);
+}
+function adminLoadSlSheets() {
+  if (!hasServer()) return;
+  var info = document.getElementById('a_slFile');
+  info.textContent = '⏳ Đang tải danh sách sheet...';
+  GAS_RUN
+    .withSuccessHandler(function(res) {
+      if (!res || !res.ok) { info.textContent = '❌ ' + ((res && res.error) || 'Lỗi'); return; }
+      info.innerHTML = '📁 File: <a href="' + escHtml(res.url) + '" target="_blank" rel="noopener">' + escHtml(res.file) + '</a><br>Đang đổ vào: <b>' + escHtml(res.current) + '</b>';
+      document.getElementById('a_slSheet').innerHTML = res.sheets.map(function(s) {
+        return '<option value="' + escHtml(s) + '"' + (s === res.current ? ' selected' : '') + '>' + escHtml(s) + '</option>';
+      }).join('');
+      document.getElementById('a_slStart').value = res.startRow;
+      document.getElementById('a_slOverwrite').checked = !!res.overwrite;
+    })
+    .withFailureHandler(function(err) { info.textContent = '❌ ' + err.message; })
+    .adminGetSlSheets(adminToken);
+}
+function adminSaveSlConfig() {
+  var cfg = {
+    sheet: document.getElementById('a_slSheet').value,
+    startRow: document.getElementById('a_slStart').value,
+    overwrite: document.getElementById('a_slOverwrite').checked
+  };
+  if (!cfg.sheet) { showToast('Hãy tải và chọn sheet trước.', 'error'); return; }
+  GAS_RUN
+    .withSuccessHandler(function(res) {
+      if (res && res.ok) {
+        showToast('Đã lưu: đổ vào "' + res.sheet + '" từ dòng ' + res.startRow, 'success', 5000);
+        adminLoadSlSheets();
+      } else adminFail((res && res.error) || 'Lỗi');
+    })
+    .withFailureHandler(adminFail)
+    .adminSetSlConfig(cfg, adminToken);
+}
+function adminPushSl() {
+  var sheet = document.getElementById('a_slSheet').value;
+  var date = document.getElementById('a_slDate').value;
+  var box = document.getElementById('a_slResult');
+  if (!sheet) { showToast('Hãy tải và chọn sheet trước.', 'error'); return; }
+  if (!date) { showToast('Hãy chọn ngày.', 'error'); return; }
+  if (!confirm('Đổ dữ liệu ngày ' + fmtDMY(date) + ' sang sheet "' + sheet + '"?\n(Dòng đã có sẽ bị ghi đè)')) return;
+  var btn = document.getElementById('a_slPushBtn');
+  btn.disabled = true; btn.textContent = 'ĐANG ĐỔ DỮ LIỆU...';
+  box.innerHTML = '';
+  GAS_RUN
+    .withSuccessHandler(function(res) {
+      btn.disabled = false; btn.textContent = '📤 Lưu & đổ dữ liệu sang sheet đã chọn';
+      if (!res || !res.ok) { box.innerHTML = '<div class="msg error">' + escHtml((res && res.error) || 'Lỗi') + '</div>'; return; }
+      var okN = res.list.filter(function(x) { return x.ok; }).length;
+      box.innerHTML = '<div class="msg success">Đã đổ ' + okN + '/' + res.list.length + ' điểm bán vào "' + escHtml(res.sheet) + '"</div>'
+        + res.list.map(function(x) {
+            return '<div class="cat-row">' + escHtml(x.store) + '<span>'
+              + (x.ok ? '<b style="color:#1e7e34">✅ dòng ' + x.row + '</b>' : '<b style="color:#dc3545">❌ ' + escHtml(x.error) + '</b>')
+              + '</span></div>';
+          }).join('');
+      adminLoadSlSheets();
+    })
+    .withFailureHandler(function(err) {
+      btn.disabled = false; btn.textContent = '📤 Lưu & đổ dữ liệu sang sheet đã chọn';
+      adminFail(err);
+    })
+    .adminSyncAll(date, sheet, adminToken);
 }
 function closeAdminPanel() { document.getElementById('adminModal').classList.remove('open'); }
 function doAdminLogout() {
