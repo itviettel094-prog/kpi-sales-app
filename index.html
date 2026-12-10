@@ -2250,15 +2250,51 @@ function loadReport() {
   GAS_RUN
     .withSuccessHandler(function(rows) {
       if (document.getElementById('r_date').value !== date) return;   // đã đổi ngày, bỏ kết quả cũ
-      _reportStock = (rows || []).filter(function(r){ return !r.isDeleted; });
-      buildReport();
-      scanAnomaliesAndNotify(rows || []);
+      var stockRows = (rows || []).filter(function(r){ return !r.isDeleted; });
+      GAS_RUN
+        .withSuccessHandler(function(salesRows) {
+          if (document.getElementById('r_date').value !== date) return;
+          _reportStock = mergeStockWithSales(stockRows, (salesRows || []).filter(function(r){ return !r.isDeleted; }), date);
+          buildReport();
+          scanAnomaliesAndNotify(stockRows);
+        })
+        .withFailureHandler(function() {
+          _reportStock = stockRows;
+          buildReport();
+          scanAnomaliesAndNotify(stockRows);
+        })
+        .getSalesHistory();
     })
     .withFailureHandler(function(err) {
       ta.value = '';
       showToast('Lỗi tải báo cáo: ' + err.message, 'error');
     })
     .getStockHistory();
+}
+
+// Gộp thêm các dòng chỉ có trong "Bán hàng" (nhập KPI trực tiếp, không qua Tồn đầu/Tồn cuối)
+// để báo cáo Tồn cuối tính đúng số bán + quà tặng.
+function mergeStockWithSales(stockRows, salesRows, date) {
+  var has = {};
+  stockRows.forEach(function(r) {
+    has[r.date + '||' + String(r.store).trim() + '||' + String(r.product).trim()] = true;
+  });
+  var extra = [];
+  salesRows.forEach(function(r) {
+    if (r.date !== date) return;
+    var st = String(r.store).trim(), p = String(r.product).trim();
+    var key = r.date + '||' + st + '||' + p;
+    if (has[key]) return;
+    has[key] = true;
+    extra.push({
+      rowIndex: -1,
+      date: r.date, store: st, product: p,
+      tonDau: Number(r.qty) || 0, tonCuoi: 0,
+      cashierDau: r.cashier, cashierCuoi: r.cashier,
+      isDeleted: false, editLog: [], fromSalesOnly: true
+    });
+  });
+  return stockRows.concat(extra);
 }
 /* Địa chỉ + PG lấy từ Google Sheet "Danh mục" (cột C = Địa Chỉ, D = PG, E = PG2, cùng dòng với cửa hàng) */
 var storeInfo = {};          // { cửa hàng: {addr, pgs:[PG, PG2]} }
@@ -2449,7 +2485,7 @@ function buildReport() {
   var key = isClose ? 'tonCuoi' : 'tonDau';
   var label = isClose ? 'Tồn cuối' : 'Tồn đầu';
   var rows = _reportStock
-    .filter(function(r){ return r.date === date && hasVal(r[key]); })
+    .filter(function(r){ return r.date === date && hasVal(r[key]) && (isClose || !r.fromSalesOnly); })
     .sort(function(a, b){ return a.rowIndex - b.rowIndex; });
 
   var stores = [], map = {};
@@ -2518,6 +2554,7 @@ function buildReport() {
         if (showTonDauInClose) {
           b.push('Báo cáo tồn đầu ca:');
           map[st].forEach(function(r) {
+            if (r.fromSalesOnly) return;
             b.push('- ' + String(r.product).trim() + ' : ' + (hasVal(r.tonDau) ? r.tonDau : '?') + ' thùng.');
           });
           b.push('');
@@ -2533,6 +2570,7 @@ function buildReport() {
         var qua = Math.min(soThung, MAX_QUA_PER_LOAI);
         b.push('🎁 Quà khuyến mãi :'); b.push('- Bia Hà Nội : ' + qua + ' lon.'); b.push('- Bia Hà Nội Premium : ' + qua + ' lon.'); b.push(''); b.push('Báo cáo tồn cuối ca:');
         map[st].forEach(function(r) {
+          if (r.fromSalesOnly) return;
           b.push('- ' + String(r.product).trim() + ' : ' + r.tonCuoi + ' thùng.');
         });
       } else {
