@@ -510,6 +510,11 @@ details.fold[open] > summary { margin-bottom:8px; }
       <button class="btn-secondary btn-add-line" onclick="loadPresence()">🔄 Làm mới</button>
       <div id="a_presence"></div>
     </details>
+    <details class="fold" style="margin-bottom:8px">
+      <summary class="grp-sec" style="margin:0">📲 Ai đã cài app / phiên bản</summary>
+      <button class="btn-secondary btn-add-line" onclick="loadDevices()">🔄 Làm mới</button>
+      <div id="a_devices"></div>
+    </details>
 <details class="fold" style="margin-bottom:8px" open>
   <summary class="grp-sec" style="margin:0">📊 Nơi đổ dữ liệu sản lượng</summary>
   <div class="sch-box">
@@ -2833,7 +2838,7 @@ function openAdminPanel() {
   updateSosSchedText();
   fillScheduleForm(); adminLoadSlSheets();
   renderAdminLists();
-  loadPresence();
+  loadPresence(); loadDevices();
   document.getElementById('adminModal').classList.add('open');
   refreshAdminToggles();
 }
@@ -2906,6 +2911,40 @@ function loadPresence() {
     })
     .withFailureHandler(function(err) { box.innerHTML = '<div class="msg error">' + escHtml(err.message) + '</div>'; })
     .getPresence();
+}
+function loadDevices() {
+  var box = document.getElementById('a_devices');
+  if (!box) return;
+  if (!hasServer()) { box.innerHTML = '<div class="hint">(Demo)</div>'; return; }
+  box.innerHTML = '<div class="hint">⏳ Đang tải...</div>';
+  GAS_RUN
+    .withSuccessHandler(function(res) {
+      if (!res || !res.ok) { box.innerHTML = '<div class="msg error">' + escHtml((res && res.error) || 'Lỗi') + '</div>'; return; }
+      var now = res.now, nIns = 0, nOld = 0;
+      res.list.forEach(function(u) { if (u.installed) nIns++; if (u.outdated) nOld++; });
+      var html = '<div class="hint" style="text-align:left">Bản mới nhất: <b>' + escHtml(res.latestName || '?') + ' (mã ' + res.latestCode + ')</b><br>'
+        + 'Đã cài app: <b>' + nIns + '/' + res.list.length + '</b> · Cần cập nhật: <b style="color:#dc3545">' + nOld + '</b></div>';
+      html += res.list.map(function(u) {
+        var st, bg = '';
+        if (!u.installed) { st = '<span style="color:#dc3545;font-weight:800">❌ Chưa cài app (chỉ dùng web)</span>'; bg = ';border-color:#dc3545;background:#fdecee'; }
+        else {
+          var d = u.devices[0];
+          var verTxt = (d.ver || 'không rõ (bản cũ)') + (d.code ? ' – mã ' + d.code : '');
+          st = u.outdated
+            ? '<span style="color:#e65100;font-weight:800">⚠️ Bản ' + escHtml(verTxt) + ' — cần cập nhật</span>'
+            : '<span style="color:#1e7e34;font-weight:800">✅ Bản ' + escHtml(verTxt) + '</span>';
+          if (u.outdated) bg = ';border-color:#f9a825;background:#fff8e1';
+          if (u.devices.length > 1) st += ' <span style="color:#666">(' + u.devices.length + ' máy)</span>';
+          if (d.at) st += '<div style="font-size:.66rem;color:#666">Mở app lần cuối: ' + agoText(now - d.at) + ' trước</div>';
+        }
+        return '<div class="cat-row" style="display:block' + bg + '"><div style="font-weight:800;word-break:break-all">'
+          + escHtml(u.email) + ' <span style="color:#666;font-weight:600">· ' + escHtml(u.tag) + '</span></div>'
+          + '<div style="font-size:.72rem;margin-top:2px">' + st + '</div></div>';
+      }).join('');
+      box.innerHTML = html;
+    })
+    .withFailureHandler(function(err) { box.innerHTML = '<div class="msg error">' + escHtml(err.message) + '</div>'; })
+    .adminGetDevices(adminToken);
 }
 function adminSaveMissingEnabled() {
   var on = document.getElementById('a_missingEnabled').checked;
