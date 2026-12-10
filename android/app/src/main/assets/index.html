@@ -3452,8 +3452,10 @@ function adminPushSl() {
         } else {
           var okN = res.list.filter(function(x) { return x.ok; }).length;
           html += '<div class="cat-row"><b>' + escHtml(fmtDMY(day)) + '</b><span><b style="color:#1e7e34">✅ ' + okN + '/' + res.list.length + ' điểm bán</b></span></div>';
-          res.list.filter(function(x) { return !x.ok; }).forEach(function(x) {
-            html += '<div class="hint" style="color:#dc3545;text-align:left">❌ ' + escHtml(x.store) + ': ' + escHtml(x.error) + '</div>';
+          res.list.forEach(function(x) {
+            html += x.ok
+              ? '<div class="hint" style="color:#1e7e34;text-align:left;margin:0 0 2px 10px">✅ ' + escHtml(x.store) + ' — dòng ' + x.row + '</div>'
+              : '<div class="hint" style="color:#dc3545;text-align:left;margin:0 0 2px 10px">❌ ' + escHtml(x.store) + ': ' + escHtml(x.error) + '</div>';
           });
         }
         box.innerHTML = html;
