@@ -232,7 +232,7 @@ details.fold[open] > summary { margin-bottom:8px; }
           <div class="input-group"><label class="input-label">Cửa Hàng</label><select id="s_store" onchange="handleSelectChange('store', this); onSalesHeaderChange();"></select></div>
         </div>
         <div class="row row-1">
-          <div class="input-group"><label class="input-label">Khách tiếp cận</label><input type="number" id="s_khach" min="0" placeholder="Số khách"></div>
+          <div class="input-group"><label class="input-label">Khách tiếp cận <span style="color:#dc3545">*</span></label><input type="number" id="s_khach" min="0" placeholder="Số khách (bắt buộc)" oninput="this.style.borderColor=''"></div>
         </div>
         <div class="row row-2">
           <div class="input-group"><label class="input-label">Sản Phẩm</label><select id="s_product" onchange="handleSelectChange('product', this)"></select></div>
@@ -1487,6 +1487,16 @@ function saveSalesEntry() {
   var store = document.getElementById('s_store').value;
 
   if (!date || !store || store === '__add_new__') { showMsg('s_msg', 'Vui lòng chọn ngày và cửa hàng.', 'error'); return; }
+  var _sKEl = document.getElementById('s_khach'), _sKv = _sKEl.value.trim();
+  if (_sKv === '' || isNaN(Number(_sKv)) || Number(_sKv) < 0) {
+    showMsg('s_msg', 'Vui lòng nhập "Khách tiếp cận" trước khi lưu KPI bán hàng.', 'error');
+    showToast('Bắt buộc nhập "Khách tiếp cận".', 'error');
+    playErr('errKhach');
+    _sKEl.style.borderColor = '#dc3545';
+    _sKEl.focus();
+    return;
+  }
+  _sKEl.style.borderColor = '';
 
   // Nếu dòng đang nhập dở (đã chọn SP + nhập SL) thì tự thêm luôn
   var pendingQty = document.getElementById('s_qty').value;
