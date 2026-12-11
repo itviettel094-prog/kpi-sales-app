@@ -3277,7 +3277,7 @@ function requireLoc(cb) {
   var fail = function(err) {
     var denied = err && err.code === 1;
     gpsBlock(denied
-      ? 'Bạn chưa cấp quyền Vị trí. Hãy bật GPS và cho phép vị trí' + (window.AndroidBridge ? ' cho ứng dụng' : ' cho trang web (bấm biểu tượng ổ khoá cạnh địa chỉ)') + ', rồi bấm "Thử lại".'
+      ? 'Bạn chưa cấp quyền Vị trí. Hãy bật GPS và cho phép vị trí' + (window.AndroidBridge ? ' cho ứng dụng' : (/iPhone|iPad|iPod/i.test(navigator.userAgent) ? ' cho Safari: bấm <b>aA</b> cạnh thanh địa chỉ → <b>Cài đặt trang web</b> → <b>Vị trí</b> → <b>Cho phép</b>, rồi tải lại trang. Nếu vẫn không được, vào Cài đặt → Quyền riêng tư và Bảo mật → Dịch vụ định vị, phải đang BẬT' : ' cho trang web (bấm biểu tượng ổ khoá cạnh địa chỉ)')) + ', rồi bấm "Thử lại".'
       : 'Chưa lấy được vị trí (GPS đang tắt hoặc tín hiệu yếu). Hãy bật GPS, ra chỗ thoáng rồi bấm "Thử lại".', again);
   };
   showToast('Đang lấy vị trí GPS...', 'info', 2500, 'center');
