@@ -297,13 +297,20 @@ class MainActivity : AppCompatActivity() {
                 if (!force) updateDialogShown = true
                 val notes = r.optString("notes")
                 val b = AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Có phiên bản mới " + r.optString("latestName"))
+                    .setTitle(if (force) "⚠️ BẮT BUỘC CẬP NHẬT" else "Có phiên bản mới " + r.optString("latestName"))
                     .setMessage((if (notes.isNotEmpty()) notes + "\n\n" else "") +
-                        "Bạn đang dùng bản " + appVersionName() + ". Bấm Cập nhật, app sẽ tải bản mới ở nền rồi mở màn hình cài đặt.")
-                    .setPositiveButton("Cập nhật") { _, _ -> startUpdateDownload(url) }
+                        "Bạn đang dùng bản " + appVersionName() + "." +
+                        (if (force) " Phiên bản này đã quá cũ và KHÔNG thể tiếp tục sử dụng. Bạn bắt buộc phải cập nhật." else " Bấm Cập nhật, app sẽ tải bản mới ở nền rồi mở màn hình cài đặt."))
+                    .setPositiveButton("Cập nhật ngay") { _, _ -> startUpdateDownload(url) }
                     .setCancelable(!force)
                 if (!force) b.setNegativeButton("Để sau", null)
-                updateDialog = b.show(); Bridge().playNativeSound("updateNew")
+                updateDialog = b.show()
+                if (force) {
+                    updateDialog?.setOnKeyListener { _, keyCode, _ ->
+                        if (keyCode == android.view.KeyEvent.KEYCODE_BACK) { finishAffinity(); true } else false
+                    }
+                }
+                Bridge().playNativeSound("updateNew")
             } catch (e: Exception) { }
         }
     }
