@@ -98,6 +98,7 @@ private const val SHIM_JS = """
     adminRequestLocation: ['adminRequestLocation', D, function (a) { return { targetEmail: a[0] }; }],
     checkLocationRequest: ['checkLocationRequest', D, function (a) { return {}; }],
     adminSetMapVisible: ['adminSetMapVisible', D, function (a) { return { on: a[0] }; }],
+    adminSetGpsRequired: ['adminSetGpsRequired', D, function (a) { return { on: a[0] }; }],
     adminSetMissingAlertEnabled: ['adminSetMissingAlertEnabled', D, function (a) { return { on: a[0] }; }],
     adminSetMissingAlertMin: ['adminSetMissingAlertMin', D, function (a) { return { minutes: a[0] }; }],
     adminSetMaxQuaLon: ['adminSetMaxQuaLon', D, function (a) { return { n: a[0] }; }],
@@ -642,7 +643,7 @@ class MainActivity : AppCompatActivity() {
     private fun askLocationConsent() {
         if (hasLocPerm()) return
         val prefs = getSharedPreferences("session", MODE_PRIVATE)
-        if (prefs.getBoolean("locAsked", false)) return
+        // BẮT BUỘC: hỏi lại mỗi lần cho tới khi cấp quyền vị trí
         AlertDialog.Builder(this)
             .setTitle("Chia sẻ hoạt động & vị trí")
             .setMessage("Khi bạn đang mở ứng dụng, quản lý sẽ thấy bạn đang online, vị trí gần nhất và thao tác cuối cùng của bạn. Vị trí được cập nhật liên tục cả khi ứng dụng chạy nền để phục vụ cầu cứu khẩn cấp (SOS).")
@@ -726,7 +727,7 @@ class MainActivity : AppCompatActivity() {
         ensureGpsOn()
     }
 
-    override fun onResume() { super.onResume(); pendingApk?.let { if (it.exists() && canInstallApk()) { pendingApk = null; installApk(it) } } }; override fun onDestroy() {
+    override fun onResume() { super.onResume(); askLocationConsent(); ensureGpsOn(); pendingApk?.let { if (it.exists() && canInstallApk()) { pendingApk = null; installApk(it) } } }; override fun onDestroy() {
         super.onDestroy()
         mediaPlayer?.release()
                 mediaPlayer = null; try { dlReceiver?.let { unregisterReceiver(it) } } catch (e: Exception) { }
