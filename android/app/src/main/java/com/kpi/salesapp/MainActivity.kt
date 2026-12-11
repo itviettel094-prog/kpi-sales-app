@@ -668,29 +668,36 @@ class MainActivity : AppCompatActivity() {
             }
     }
 
-    @SuppressLint("MissingPermission")
+        @SuppressLint("MissingPermission")
     private fun fetchLocForSave(id: Int) {
         pendingLocId = null
         val client = LocationServices.getFusedLocationProviderClient(this)
-        val cts = CancellationTokenSource()
         var done = false
+        var cb: com.google.android.gms.location.LocationCallback? = null
         val finish: (android.location.Location?) -> Unit = { l ->
             if (!done) {
                 done = true
+                cb?.let { client.removeLocationUpdates(it) }
                 if (l != null) sendLocResult(id, JSONObject().put("ok", true)
                     .put("lat", l.latitude).put("lng", l.longitude).put("acc", l.accuracy.toDouble()))
                 else sendLocResult(id, locFail("no_fix"))
             }
         }
-        val useLast = {
-            client.lastLocation
-                .addOnSuccessListener { ll -> finish(if (ll != null && System.currentTimeMillis() - ll.time < 5 * 60_000L) ll else null) }
-                .addOnFailureListener { finish(null) }
+        cb = object : com.google.android.gms.location.LocationCallback() {
+            override fun onLocationResult(r: com.google.android.gms.location.LocationResult) {
+                r.lastLocation?.let { finish(it) }
+            }
         }
-        client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cts.token)
-            .addOnSuccessListener { l -> if (l != null) finish(l) else useLast() }
-            .addOnFailureListener { useLast() }
-        lifecycleScope.launch { delay(25_000L); if (!done) { cts.cancel(); useLast() } }
+        val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_000L).setMaxUpdates(1).build()
+        client.requestLocationUpdates(req, cb, mainLooper)
+        lifecycleScope.launch {
+            delay(40_000L)
+            if (!done) {
+                client.lastLocation
+                    .addOnSuccessListener { ll -> finish(if (ll != null && System.currentTimeMillis() - ll.time < 5 * 60_000L) ll else null) }
+                    .addOnFailureListener { finish(null) }
+            }
+        }
     }
 
     // Nếu GPS đang tắt thì hiện hộp "Bật vị trí" của hệ thống (bấm 1 lần là bật)
