@@ -3428,7 +3428,7 @@ function endSosNow() {
 function setLocWarn(msg) {
   var el = document.getElementById('locWarn');
   if (!el) return;
-  if (msg) { el.textContent = msg; el.style.display = ''; }
+  if (msg && (window.AndroidBridge || gpsRequired) && !isAdminLike()) { el.textContent = msg; el.style.display = ''; }
   else { el.style.display = 'none'; }
 }
 function _sendLoc(p) {
