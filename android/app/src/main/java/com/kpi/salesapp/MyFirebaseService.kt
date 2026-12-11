@@ -33,7 +33,7 @@ class MyFirebaseService : FirebaseMessagingService() {
         val body = d["body"] ?: msg.notification?.body ?: ""
 
         PushChannels.ensure(this)
-        if (type == "sos") {
+        if (type == "update") { showUpdateNotif(title, body, d["code"]); return }; if (type == "sos") {
             requestLocationNow()
             ContextCompat.startForegroundService(
                 this,
@@ -103,7 +103,37 @@ class MyFirebaseService : FirebaseMessagingService() {
         ShortcutBadger.applyCount(this, unread)
         PushChannels.play(this, raw)
     }
-
+    // Thông báo có phiên bản mới: hiện riêng, phát giọng nói update_moi.mp3
+    private fun showUpdateNotif(title: String, body: String, code: String?) {
+        val cur = try {
+            androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(packageManager.getPackageInfo(packageName, 0))
+        } catch (e: Exception) { 0L }
+        val newCode = code?.toLongOrNull() ?: 0L
+        if (newCode in 1..cur) return   // máy đã ở bản mới rồi thì không báo
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+        val pi = PendingIntent.getActivity(
+            this, 4001,
+            Intent(this, LoginActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val n = NotificationCompat.Builder(this, PushChannels.UPDATE)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setSound(null)
+            .setDefaults(NotificationCompat.DEFAULT_VIBRATE)
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+        NotificationManagerCompat.from(this).notify(UPDATE_NOTIF_ID, n)
+        var raw = resources.getIdentifier("update_moi", "raw", packageName)
+        if (raw == 0) raw = R.raw.sup_ton_dau_ca   // chưa có file giọng nói thì dùng tiếng cũ
+        PushChannels.play(this, raw)
+    }
     private fun requestLocationNow() {
         if (SessionManager.getIdToken(this) == null) return
         try {
@@ -118,6 +148,6 @@ class MyFirebaseService : FirebaseMessagingService() {
     }
 
     companion object {
-        private const val NOTIF_ID = 2001
+        private const val NOTIF_ID = 2001; private const val UPDATE_NOTIF_ID = 2002
     }
 }
