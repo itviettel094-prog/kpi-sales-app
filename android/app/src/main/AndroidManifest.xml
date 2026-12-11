@@ -30,6 +30,11 @@
         </activity>
 
         <activity android:name=".MainActivity" android:exported="false" />
+        <activity
+            android:name=".ChamCongActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|keyboardHidden" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
