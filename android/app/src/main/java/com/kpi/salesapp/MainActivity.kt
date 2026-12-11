@@ -31,6 +31,7 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.LocationSettingsRequest
 import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.CancellationTokenSource
 import com.google.firebase.messaging.FirebaseMessaging
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -462,6 +463,12 @@ class MainActivity : AppCompatActivity() {
             runOnUiThread { ensureGpsOn() }
         }
 
+        // Web gọi trước khi lưu Tồn đầu / KPI: bật GPS (hộp gạt ngang) + lấy vị trí native
+        @JavascriptInterface
+        fun getLocationForSave(id: Int) {
+            runOnUiThread { startLocForSave(id) }
+        }
+
         @JavascriptInterface
         fun shareToZalo(text: String) {
             runOnUiThread {
@@ -606,25 +613,98 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ===== ĐỊNH VỊ NỀN (LocationService gửi vị trí mỗi 60 giây, chạy cả khi tắt màn hình) =====
+    private var pendingLocId: Int? = null      // id yêu cầu vị trí đang chờ (từ nút Lưu)
+    private var gpsDialogOpen = false
+
     private val locPermLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { ensureGpsOn(); startLocationService() }
+    ) {
+        val id = pendingLocId
+        if (id != null) {
+            if (hasLocPerm()) startLocForSave(id)
+            else { pendingLocId = null; sendLocResult(id, locFail("no_perm")) }
+        } else ensureGpsOn()
+        startLocationService()
+    }
 
     private val gpsResolutionLauncher = registerForActivityResult(
         ActivityResultContracts.StartIntentSenderForResult()
-    ) { }
+    ) { r ->
+        gpsDialogOpen = false
+        val id = pendingLocId ?: return@registerForActivityResult
+        if (r.resultCode == RESULT_OK) fetchLocForSave(id)
+        else { pendingLocId = null; sendLocResult(id, locFail("gps_off")) }
+    }
 
-    // Nếu GPS đang tắt thì hiện hộp "Bật vị trí" của hệ thống (bấm 1 lần là bật)
-    private fun ensureGpsOn() {
-        if (!hasLocPerm()) return
-        val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 60_000L).build()
-        val settingsReq = LocationSettingsRequest.Builder().addLocationRequest(req).build()
-        LocationServices.getSettingsClient(this).checkLocationSettings(settingsReq)
+    private fun locFail(reason: String) = JSONObject().put("ok", false).put("reason", reason)
+
+    private fun sendLocResult(id: Int, r: JSONObject) {
+        runOnUiThread {
+            val q = JSONObject.quote(r.toString())
+            webView.evaluateJavascript("window.__locResult && window.__locResult($id, $q);", null)
+        }
+    }
+
+    // B1: chưa có quyền -> xin quyền. B2: GPS tắt -> hiện ngay hộp "Bật vị trí" (gạt ngang). B3: lấy vị trí
+    private fun startLocForSave(id: Int) {
+        pendingLocId = id
+        if (!hasLocPerm()) {
+            locPermLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            return
+        }
+        val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 10_000L).build()
+        val sReq = LocationSettingsRequest.Builder().addLocationRequest(req).setAlwaysShow(true).build()
+        LocationServices.getSettingsClient(this).checkLocationSettings(sReq)
+            .addOnSuccessListener { fetchLocForSave(id) }
             .addOnFailureListener { e ->
                 if (e is ResolvableApiException) {
                     try {
+                        gpsDialogOpen = true
                         gpsResolutionLauncher.launch(IntentSenderRequest.Builder(e.resolution).build())
-                    } catch (ex: Exception) { }
+                    } catch (ex: Exception) {
+                        gpsDialogOpen = false; pendingLocId = null; sendLocResult(id, locFail("gps_off"))
+                    }
+                } else { pendingLocId = null; sendLocResult(id, locFail("gps_off")) }
+            }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun fetchLocForSave(id: Int) {
+        pendingLocId = null
+        val client = LocationServices.getFusedLocationProviderClient(this)
+        val cts = CancellationTokenSource()
+        var done = false
+        val finish: (android.location.Location?) -> Unit = { l ->
+            if (!done) {
+                done = true
+                if (l != null) sendLocResult(id, JSONObject().put("ok", true)
+                    .put("lat", l.latitude).put("lng", l.longitude).put("acc", l.accuracy.toDouble()))
+                else sendLocResult(id, locFail("no_fix"))
+            }
+        }
+        val useLast = {
+            client.lastLocation
+                .addOnSuccessListener { ll -> finish(if (ll != null && System.currentTimeMillis() - ll.time < 5 * 60_000L) ll else null) }
+                .addOnFailureListener { finish(null) }
+        }
+        client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cts.token)
+            .addOnSuccessListener { l -> if (l != null) finish(l) else useLast() }
+            .addOnFailureListener { useLast() }
+        lifecycleScope.launch { delay(25_000L); if (!done) { cts.cancel(); useLast() } }
+    }
+
+    // Nếu GPS đang tắt thì hiện hộp "Bật vị trí" của hệ thống (bấm 1 lần là bật)
+    private fun ensureGpsOn() {
+        if (!hasLocPerm() || gpsDialogOpen) return
+        val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 60_000L).build()
+        val settingsReq = LocationSettingsRequest.Builder().addLocationRequest(req).setAlwaysShow(true).build()
+        LocationServices.getSettingsClient(this).checkLocationSettings(settingsReq)
+            .addOnFailureListener { e ->
+                if (e is ResolvableApiException && !gpsDialogOpen) {
+                    try {
+                        gpsDialogOpen = true
+                        gpsResolutionLauncher.launch(IntentSenderRequest.Builder(e.resolution).build())
+                    } catch (ex: Exception) { gpsDialogOpen = false }
                 }
             }
     }
