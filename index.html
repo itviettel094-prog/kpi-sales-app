@@ -460,8 +460,8 @@ details.fold[open] > summary { margin-bottom:8px; }
 <details class="fold" style="margin-bottom:8px">
   <summary class="grp-sec" style="margin:0">📍 Bắt buộc bật GPS khi lưu</summary>
   <div class="sch-box">
-    <label class="sw"><input type="checkbox" id="a_gpsRequired" onchange="adminSaveGpsRequired()"> <span>Bắt buộc có vị trí mới được lưu Tồn đầu &amp; KPI bán hàng</span></label>
-    <div class="hint" style="text-align:left;margin:0">Bật: app Android và web đều phải bật GPS / cấp quyền vị trí, nếu không sẽ có cảnh báo và không lưu được (server cũng chặn). Tắt: không yêu cầu. Admin luôn được miễn.</div>
+    <label class="sw"><input type="checkbox" id="a_gpsRequired" onchange="adminSaveGpsRequired()"> <span>Bắt buộc bật GPS với WEB khi lưu Tồn đầu &amp; KPI bán hàng</span></label>
+    <div class="hint" style="text-align:left;margin:0">Bật: người dùng web phải cấp quyền Vị trí, nếu không sẽ có cảnh báo và không lưu được (server cũng chặn). Tắt: web không yêu cầu.<br><b>App Android LUÔN bắt buộc GPS</b> (không phụ thuộc công tắc này). Admin luôn được miễn.</div>
   </div>
 </details>
 <div class="grp-sec">⏱️ Thời gian chờ nhập Tồn cuối (phút)</div>
@@ -3237,8 +3237,37 @@ function gpsBlock(msg, retry) {
   act.innerHTML = '<button class="btn-cancel" onclick="gpsBlockClose()">Đóng</button>'
     + '<button class="btn-confirm" onclick="gpsBlockClose(); window.__gpsRetry2 && window.__gpsRetry2();">🔄 Thử lại</button>';
 }
+var _locSeq = 0, _locCbs = {};
+window.__locResult = function(id, json) {
+  var f = _locCbs[id]; if (!f) return; delete _locCbs[id];
+  var r = {}; try { r = JSON.parse(json); } catch (e) {}
+  f(r);
+};
 function requireLoc(cb) {
-  if (isAdminLike() || !gpsRequired || !hasServer()) { cb(null); return; }
+  if (isAdminLike() || !hasServer()) { cb(null); return; }
+  var isApp = !!window.AndroidBridge;
+  if (!isApp && !gpsRequired) { cb(null); return; }   // Web: theo công tắc admin. App: luôn bắt buộc
+  if (isApp && typeof AndroidBridge.getLocationForSave === 'function') {
+    var retry = function() { requireLoc(cb); };
+    showBlocker('📍 Đang lấy vị trí GPS...', '<div style="text-align:center">Nếu máy hiện hộp “Bật vị trí”, hãy gạt / bấm <b>BẬT</b>.</div>', true, false);
+    var id = ++_locSeq, done = false;
+    var tmo = setTimeout(function() {
+      if (done) return; done = true; delete _locCbs[id];
+      gpsBlock('Lấy vị trí quá lâu. Hãy bật GPS, ra chỗ thoáng rồi bấm "Thử lại".', retry);
+    }, 60000);
+    _locCbs[id] = function(r) {
+      if (done) return; done = true; clearTimeout(tmo);
+      if (r && r.ok) { hideBlocker(); cb({ lat: r.lat, lng: r.lng, acc: r.acc }); return; }
+      var why = r && r.reason;
+      gpsBlock(
+        why === 'no_perm' ? 'Ứng dụng chưa được cấp quyền <b>Vị trí</b>.<br>Vào <b>Cài đặt → Ứng dụng → KPI Bán Hàng → Quyền → Vị trí → Cho phép</b>, rồi bấm "Thử lại".'
+        : why === 'gps_off' ? 'Bạn chưa <b>BẬT định vị (GPS)</b> nên không thể lưu.<br>Bấm "Thử lại" rồi gạt <b>BẬT</b> trong hộp thoại vị trí.'
+        : 'Đã bật GPS nhưng chưa bắt được vị trí (tín hiệu yếu). Ra chỗ thoáng rồi bấm "Thử lại".',
+        retry);
+    };
+    AndroidBridge.getLocationForSave(id);
+    return;
+  }
   if (!navigator.geolocation) {
     gpsBlock('Thiết bị / trình duyệt không hỗ trợ định vị nên không thể lưu. Hãy dùng Chrome / Safari hoặc app Android.', function() { requireLoc(cb); });
     return;
@@ -3265,7 +3294,7 @@ function adminSaveGpsRequired() {
   var restore = function() { document.getElementById('a_gpsRequired').checked = gpsRequired; };
   var apply = function(v) {
     gpsRequired = !!v;
-    showToast(v ? 'Đã BẬT bắt buộc GPS khi lưu Tồn đầu / KPI.' : 'Đã TẮT bắt buộc GPS.', 'success');
+    showToast(v ? 'Đã BẬT bắt buộc GPS với WEB. (App Android luôn bắt buộc)' : 'Đã TẮT bắt buộc GPS với WEB. (App Android vẫn bắt buộc)', 'success');
   };
   if (!hasServer()) { apply(on); return; }
   GAS_RUN
