@@ -115,7 +115,7 @@ private const val SHIM_JS = """
       var loc = a[1] || null;
       var dev = a[2] || null;
       if (window.__nativeDevice) dev = Object.assign({}, dev, window.__nativeDevice);
-      return { message: a[0], loc: loc, deviceInfo: dev };
+      return { message: a[0], loc: loc, deviceInfo: dev, ipInfo: a[3] || null };
     }]
   };
   function run(name, args, ok, fail) {
