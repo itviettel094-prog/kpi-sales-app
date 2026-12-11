@@ -28,7 +28,7 @@ jobs:
 
       - name: Build debug APK
         working-directory: android
-        run: gradle assembleDebug --no-daemon
+        run: 'gradle assembleDebug --no-daemon && echo "{\"code\": $GITHUB_RUN_NUMBER, \"name\": \"1.$GITHUB_RUN_NUMBER\", \"url\": \"https://github.com/$GITHUB_REPOSITORY/releases/download/latest/app-debug.apk\", \"notes\": \"Bản build số $GITHUB_RUN_NUMBER\"}" > version.json'
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
@@ -42,5 +42,5 @@ jobs:
           tag_name: latest
           name: "Bản mới nhất (build ${{ github.run_number }})"
           body: "Build số ${{ github.run_number }}"
-          files: android/app/build/outputs/apk/debug/app-debug.apk
+          files: android/app/build/outputs/apk/debug/app-debug.apk,android/version.json
           prerelease: false
