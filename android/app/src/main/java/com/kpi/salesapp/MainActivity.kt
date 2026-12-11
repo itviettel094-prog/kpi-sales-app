@@ -344,7 +344,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun installApk(file: java.io.File) {
-        if (!file.exists()) return
+        if (!file.exists()) return; if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) { pendingApk = file; return }
         if (!canInstallApk()) {
             pendingApk = file
             Toast.makeText(this, "Hãy bật \"Cho phép từ nguồn này\" rồi quay lại app để cài tiếp.", Toast.LENGTH_LONG).show()
