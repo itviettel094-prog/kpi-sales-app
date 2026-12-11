@@ -385,6 +385,10 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun openExternal(url: String) {
             runOnUiThread {
+                                if (url.contains("/Chamconghabeco")) {
+                    startActivity(Intent(this@MainActivity, ChamCongActivity::class.java))
+                    return@runOnUiThread
+                }
                 try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (e: Exception) { }
             }
         }
