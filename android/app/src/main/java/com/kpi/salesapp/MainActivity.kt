@@ -688,7 +688,7 @@ class MainActivity : AppCompatActivity() {
                 r.lastLocation?.let { finish(it) }
             }
         }
-        val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_000L).setMaxUpdates(1).build()
+        val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_000L).build()
         client.requestLocationUpdates(req, cb, mainLooper)
         lifecycleScope.launch {
             delay(40_000L)
