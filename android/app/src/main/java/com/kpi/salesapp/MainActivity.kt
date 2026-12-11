@@ -307,6 +307,8 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) { }
         }
     }
+        private var progressDialog: AlertDialog? = null
+    private var progressJob: kotlinx.coroutines.Job? = null
 
     private fun startUpdateDownload(url: String) {
         try {
@@ -315,34 +317,89 @@ class MainActivity : AppCompatActivity() {
             val dm = getSystemService(DOWNLOAD_SERVICE) as android.app.DownloadManager
             val req = android.app.DownloadManager.Request(Uri.parse(url))
                 .setTitle("Cập nhật KPI Bán Hàng")
+                .setDescription("Đang tải bản mới...")
                 .setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setDestinationInExternalFilesDir(this, android.os.Environment.DIRECTORY_DOWNLOADS, "kpi-update.apk")
             downloadId = dm.enqueue(req)
-            Toast.makeText(this, "Đang tải bản mới ở nền...", Toast.LENGTH_LONG).show()
-            try { dlReceiver?.let { unregisterReceiver(it) } } catch (e: Exception) { }
-            dlReceiver = object : android.content.BroadcastReceiver() {
-                override fun onReceive(c: android.content.Context?, i: Intent?) {
-                    if (i?.getLongExtra(android.app.DownloadManager.EXTRA_DOWNLOAD_ID, -1L) != downloadId) return
-                    val q = android.app.DownloadManager.Query().setFilterById(downloadId)
-                    dm.query(q).use { cur ->
-                        if (cur.moveToFirst() &&
-                            cur.getInt(cur.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS)) == android.app.DownloadManager.STATUS_SUCCESSFUL) {
-                            installApk(file)
-                        } else {
-                            Toast.makeText(this@MainActivity, "Tải bản cập nhật thất bại, thử lại sau.", Toast.LENGTH_LONG).show()
-                            updateDialogShown = false
-                        }
-                    }
-                }
-            }
-            ContextCompat.registerReceiver(this, dlReceiver,
-                android.content.IntentFilter(android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE),
-                ContextCompat.RECEIVER_EXPORTED)
+            showDownloadProgress(dm, downloadId, file)
         } catch (e: Exception) {
             Toast.makeText(this, "Không tải được: " + e.message, Toast.LENGTH_LONG).show()
+            updateDialogShown = false
         }
     }
 
+    // Hộp tiến trình: hỏi DownloadManager mỗi 0,5 giây để cập nhật %
+    private fun showDownloadProgress(dm: android.app.DownloadManager, id: Long, file: java.io.File) {
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val bar = android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100; isIndeterminate = true
+        }
+        val txt = android.widget.TextView(this).apply {
+            text = "Đang kết nối..."; setPadding(0, pad / 2, 0, 0)
+        }
+        val box = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, 0)
+            addView(bar); addView(txt)
+        }
+        progressDialog?.dismiss()
+        progressDialog = AlertDialog.Builder(this)
+            .setTitle("Đang tải bản cập nhật")
+            .setView(box)
+            .setCancelable(false)
+            .setNegativeButton("Chạy nền") { _, _ ->
+                Toast.makeText(this, "Vẫn đang tải ở nền. Tải xong app sẽ tự mở màn hình cài đặt.", Toast.LENGTH_LONG).show()
+            }
+            .show()
+
+        val mb = { b: Long -> String.format(java.util.Locale("vi"), "%.1f", b / 1048576.0) }
+        progressJob?.cancel()
+        progressJob = lifecycleScope.launch {
+            while (true) {
+                var status = -1; var done = 0L; var total = -1L
+                try {
+                    dm.query(android.app.DownloadManager.Query().setFilterById(id)).use { c ->
+                        if (c.moveToFirst()) {
+                            status = c.getInt(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_STATUS))
+                            done = c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                            total = c.getLong(c.getColumnIndexOrThrow(android.app.DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                        }
+                    }
+                } catch (e: Exception) { }
+
+                when (status) {
+                    android.app.DownloadManager.STATUS_SUCCESSFUL -> {
+                        bar.isIndeterminate = false; bar.progress = 100
+                        txt.text = "Tải xong! Đang mở màn hình cài đặt..."
+                        delay(600)
+                        progressDialog?.dismiss()
+                        installApk(file)
+                        return@launch
+                    }
+                    android.app.DownloadManager.STATUS_FAILED, -1 -> {
+                        progressDialog?.dismiss()
+                        Toast.makeText(this@MainActivity, "Tải bản cập nhật thất bại, lần mở app sau sẽ thử lại.", Toast.LENGTH_LONG).show()
+                        updateDialogShown = false
+                        return@launch
+                    }
+                    android.app.DownloadManager.STATUS_PAUSED -> {
+                        txt.text = "Đang chờ mạng... (" + mb(done) + " MB)"
+                    }
+                    else -> {
+                        if (total > 0) {
+                            val pct = (done * 100 / total).toInt()
+                            bar.isIndeterminate = false
+                            bar.progress = pct
+                            txt.text = pct.toString() + "% • " + mb(done) + " / " + mb(total) + " MB"
+                        } else {
+                            txt.text = "Đang tải... " + mb(done) + " MB"
+                        }
+                    }
+                }
+                delay(500)
+            }
+        }
+    }
     private fun installApk(file: java.io.File) {
         if (!file.exists()) return; if (!lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) { pendingApk = file; return }
         if (!canInstallApk()) {
@@ -662,7 +719,7 @@ class MainActivity : AppCompatActivity() {
         ensureGpsOn()
     }
 
-    override fun onDestroy() {
+    override fun onResume() { super.onResume(); pendingApk?.let { if (it.exists() && canInstallApk()) { pendingApk = null; installApk(it) } } }; override fun onDestroy() {
         super.onDestroy()
         mediaPlayer?.release()
                 mediaPlayer = null; try { dlReceiver?.let { unregisterReceiver(it) } } catch (e: Exception) { }
