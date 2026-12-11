@@ -303,7 +303,7 @@ class MainActivity : AppCompatActivity() {
                     .setPositiveButton("Cập nhật") { _, _ -> startUpdateDownload(url) }
                     .setCancelable(!force)
                 if (!force) b.setNegativeButton("Để sau", null)
-                updateDialog = b.show()
+                updateDialog = b.show(); Bridge().playNativeSound("updateNew")
             } catch (e: Exception) { }
         }
     }
@@ -482,7 +482,7 @@ class MainActivity : AppCompatActivity() {
                     "errStore" -> "sounds/err-chua-chon-cua-hang.mp3"
                     "errDate" -> "sounds/err-chua-chon-ngay.mp3"
                     "errKhach" -> "sounds/err-chua-nhap-khach.mp3"
-                    "errSup" -> "sounds/err-chua-chon-sup.mp3"
+                    "errSup" -> "sounds/err-chua-chon-sup.mp3"; "updateNew" -> "sounds/update-moi.mp3"
                     else -> return@runOnUiThread
                 }
                 try {
