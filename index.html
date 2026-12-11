@@ -457,6 +457,13 @@ details.fold[open] > summary { margin-bottom:8px; }
   </div>
 </details>
 
+<details class="fold" style="margin-bottom:8px">
+  <summary class="grp-sec" style="margin:0">📍 Bắt buộc bật GPS khi lưu</summary>
+  <div class="sch-box">
+    <label class="sw"><input type="checkbox" id="a_gpsRequired" onchange="adminSaveGpsRequired()"> <span>Bắt buộc có vị trí mới được lưu Tồn đầu &amp; KPI bán hàng</span></label>
+    <div class="hint" style="text-align:left;margin:0">Bật: app Android và web đều phải bật GPS / cấp quyền vị trí, nếu không sẽ có cảnh báo và không lưu được (server cũng chặn). Tắt: không yêu cầu. Admin luôn được miễn.</div>
+  </div>
+</details>
 <div class="grp-sec">⏱️ Thời gian chờ nhập Tồn cuối (phút)</div>
 <div class="row row-ds">
   <div class="input-group"><input type="number" id="a_delay" min="0" max="1440"></div>
@@ -1208,7 +1215,7 @@ function adminSaveSupSlide() {
 }
 function adminSaveMapVisible() {
   var on = document.getElementById('a_mapVisible').checked;
-  var restore = function() { document.getElementById('a_mapVisible').checked = mapVisibleToSup; };
+  var restore = function() { document.getElementById('a_mapVisible').checked = mapVisibleToSup; document.getElementById('a_gpsRequired').checked = gpsRequired; };
   var apply = function(v) {
     mapVisibleToSup = !!v; applyMapFab();
     showToast(v ? 'Sup đã thấy nút Bản đồ nhân viên.' : 'Đã ẩn nút Bản đồ nhân viên với Sup.', 'success');
@@ -1488,6 +1495,9 @@ function resetSalesForm() {
   renderSalesProductSelect('');
 }
 function saveSalesEntry() {
+  requireLoc(function(loc) { saveSalesEntry_real(loc); });
+}
+function saveSalesEntry_real(loc) {
   var date = document.getElementById('s_date').value;
   var store = document.getElementById('s_store').value;
 
@@ -1542,7 +1552,7 @@ function saveSalesEntry() {
       btn.disabled = false; btn.textContent = '✅ Xác Nhận Lưu';
       showMsg('s_msg', 'Lỗi: ' + err.message, 'error');
     })
-    .submitSalesBatch({ date: date, store: store, adminToken: adminToken, items: salesCart, khachTiepCan: document.getElementById('s_khach').value });
+    .submitSalesBatch({ loc: loc, date: date, store: store, adminToken: adminToken, items: salesCart, khachTiepCan: document.getElementById('s_khach').value });
 }
 /* ===== HỘP THÔNG BÁO GIỮA MÀN HÌNH (làm mờ nền, chặn thao tác) ===== */
 function showBlocker(title, bodyHtml, loading, isErr) {
@@ -1706,6 +1716,7 @@ function setStockBundle(b, date) {
   if (b.salesEnabled !== undefined) { salesEnabled = !!b.salesEnabled; }
   if (b.supSlideVisible !== undefined) { supSlideVisible = !!b.supSlideVisible; }
   if (b.mapVisibleToSup !== undefined) { mapVisibleToSup = !!b.mapVisibleToSup; applyMapFab(); }
+  if (b.gpsRequired !== undefined) { gpsRequired = !!b.gpsRequired; }
   if (b.supOpenEnabled !== undefined) { supOpenEnabled = !!b.supOpenEnabled; }
   if (b.supCloseEnabled !== undefined) { supCloseEnabled = !!b.supCloseEnabled; }
   if (b.pgCloseEnabled !== undefined) { pgCloseEnabled = !!b.pgCloseEnabled; }
@@ -1947,6 +1958,11 @@ function requireSup(silent) {
   return false;
 }
 function saveStockEntry() {
+  var willOpen = (stockMode === 'open') || stockCart.some(function(c){ return c.mode === 'open'; });
+  if (!willOpen) { saveStockEntry_real(null); return; }
+  requireLoc(function(loc) { saveStockEntry_real(loc); });
+}
+function saveStockEntry_real(loc) {
   var date = document.getElementById('k_date').value;
   var store = document.getElementById('k_store').value;
 
@@ -2013,7 +2029,7 @@ function saveStockEntry() {
       btn.disabled = false; btn.textContent = '✅ Xác Nhận Lưu';
       showBlocker('❌ Lỗi kết nối', escHtml('Lỗi: ' + err.message), false, true);
     })
-    .submitStockBatch({ date: date, store: store, adminToken: adminToken, khachTiepCan: (savedMode === 'close' ? document.getElementById('k_khach').value : ''), items: stockCart.map(function(c){ return { product: c.product, qty: c.qty, mode: c.mode }; }) });
+    .submitStockBatch({ loc: loc, date: date, store: store, adminToken: adminToken, khachTiepCan: (savedMode === 'close' ? document.getElementById('k_khach').value : ''), items: stockCart.map(function(c){ return { product: c.product, qty: c.qty, mode: c.mode }; }) });
 }
 /* ===== LỊCH SỬ (gom theo Ngày + Cửa hàng) ===== */
 var _salesRows = [], _stockRows = [];   // toàn bộ dòng (chưa xoá), dùng cho Sửa/Xoá
@@ -2824,7 +2840,7 @@ function openAdminPanel() {
   document.getElementById('a_syncDate').value = todayStr();
   document.getElementById('a_slDate').value = todayStr();
   document.getElementById('a_supSlide').checked = supSlideVisible;
-  document.getElementById('a_mapVisible').checked = mapVisibleToSup;
+  document.getElementById('a_mapVisible').checked = mapVisibleToSup; document.getElementById('a_gpsRequired').checked = gpsRequired;
   document.getElementById('a_supOpen').checked = supOpenEnabled;
   document.getElementById('a_supClose').checked = supCloseEnabled;
   document.getElementById('a_reportVisible').checked = reportVisibleToStaff;
@@ -2854,7 +2870,7 @@ function fillAdminToggles() {
   document.getElementById('a_viewOwn').checked = viewOwnOnly;
   document.getElementById('a_supOwn').checked = supOwnOnly;
   document.getElementById('a_supSlide').checked = supSlideVisible;
-  document.getElementById('a_mapVisible').checked = mapVisibleToSup;
+  document.getElementById('a_mapVisible').checked = mapVisibleToSup; document.getElementById('a_gpsRequired').checked = gpsRequired;
   document.getElementById('a_supOpen').checked = supOpenEnabled;
   document.getElementById('a_supClose').checked = supCloseEnabled;
   document.getElementById('a_reportVisible').checked = reportVisibleToStaff;
@@ -3208,6 +3224,55 @@ function doSendSOS() {
   tryGetLocation();
 }
 
+var gpsRequired = true;
+function gpsBlockClose() {
+  hideBlocker();
+  document.getElementById('blockerActions').innerHTML = '<button class="btn-confirm" onclick="hideBlocker()">OK, đã hiểu</button>';
+}
+function gpsBlock(msg, retry) {
+  showBlocker('📍 Bắt buộc bật định vị (GPS)', '<div style="text-align:center">' + msg + '</div>', false, true);
+  window.__gpsRetry2 = retry;
+  var act = document.getElementById('blockerActions');
+  act.style.display = '';
+  act.innerHTML = '<button class="btn-cancel" onclick="gpsBlockClose()">Đóng</button>'
+    + '<button class="btn-confirm" onclick="gpsBlockClose(); window.__gpsRetry2 && window.__gpsRetry2();">🔄 Thử lại</button>';
+}
+function requireLoc(cb) {
+  if (isAdminLike() || !gpsRequired || !hasServer()) { cb(null); return; }
+  if (!navigator.geolocation) {
+    gpsBlock('Thiết bị / trình duyệt không hỗ trợ định vị nên không thể lưu. Hãy dùng Chrome / Safari hoặc app Android.', function() { requireLoc(cb); });
+    return;
+  }
+  var again = function() { requireLoc(cb); };
+  var ok = function(p) { _sendLoc(p); cb({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy }); };
+  var fail = function(err) {
+    var denied = err && err.code === 1;
+    gpsBlock(denied
+      ? 'Bạn chưa cấp quyền Vị trí. Hãy bật GPS và cho phép vị trí' + (window.AndroidBridge ? ' cho ứng dụng' : ' cho trang web (bấm biểu tượng ổ khoá cạnh địa chỉ)') + ', rồi bấm "Thử lại".'
+      : 'Chưa lấy được vị trí (GPS đang tắt hoặc tín hiệu yếu). Hãy bật GPS, ra chỗ thoáng rồi bấm "Thử lại".', again);
+  };
+  showToast('Đang lấy vị trí GPS...', 'info', 2500, 'center');
+  navigator.geolocation.getCurrentPosition(ok, function(err1) {
+    // App: bật ngay hộp "Bật vị trí" của hệ thống (gạt ngang để bật GPS)
+    if (window.AndroidBridge && typeof AndroidBridge.ensureGpsBeforeSos === 'function') {
+      try { AndroidBridge.ensureGpsBeforeSos(); } catch (e) {}
+    }
+    navigator.geolocation.getCurrentPosition(ok, fail, { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+  }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+}
+function adminSaveGpsRequired() {
+  var on = document.getElementById('a_gpsRequired').checked;
+  var restore = function() { document.getElementById('a_gpsRequired').checked = gpsRequired; };
+  var apply = function(v) {
+    gpsRequired = !!v;
+    showToast(v ? 'Đã BẬT bắt buộc GPS khi lưu Tồn đầu / KPI.' : 'Đã TẮT bắt buộc GPS.', 'success');
+  };
+  if (!hasServer()) { apply(on); return; }
+  GAS_RUN
+    .withSuccessHandler(function(res) { if (res && res.ok) apply(res.on); else { restore(); adminFail((res && res.error) || 'Lỗi'); } })
+    .withFailureHandler(function(err) { restore(); adminFail(err); })
+    .adminSetGpsRequired(on, adminToken);
+}
 function checkSos() {
   if (!hasServer()) return;
   if (!window.AndroidBridge && typeof _tokenValid === 'function' && !_tokenValid()) return;
