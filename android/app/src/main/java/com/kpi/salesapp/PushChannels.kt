@@ -31,6 +31,7 @@ object PushChannels {
             p.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
             afd.close()
             p.setOnCompletionListener { it.release(); if (player === it) player = null }
+            p.setWakeMode(ctx.applicationContext, android.os.PowerManager.PARTIAL_WAKE_LOCK)
             p.prepare()
             p.start()
             player = p
