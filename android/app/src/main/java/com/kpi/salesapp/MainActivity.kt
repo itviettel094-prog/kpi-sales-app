@@ -688,13 +688,33 @@ class MainActivity : AppCompatActivity() {
                 r.lastLocation?.let { finish(it) }
             }
         }
-        val req = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_000L).build()
-        client.requestLocationUpdates(req, cb, mainLooper)
+        // Bước 1: xin vị trí độ chính xác cao (GPS vệ tinh)
+        val reqHigh = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1_000L).build()
+        client.requestLocationUpdates(reqHigh, cb, mainLooper)
+
+        // Bước 2: sau 12 giây nếu vẫn chưa có kết quả, xin thêm vị trí độ chính xác cân bằng
+        // (Wi-Fi + mạng di động) chạy song song — nhanh hơn nhiều trong nhà / tín hiệu yếu.
+        var cb2: com.google.android.gms.location.LocationCallback? = null
         lifecycleScope.launch {
-            delay(40_000L)
+            delay(12_000L)
             if (!done) {
+                cb2 = object : com.google.android.gms.location.LocationCallback() {
+                    override fun onLocationResult(r: com.google.android.gms.location.LocationResult) {
+                        r.lastLocation?.let { finish(it) }
+                    }
+                }
+                val reqBalanced = LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, 1_000L).build()
+                try { client.requestLocationUpdates(reqBalanced, cb2!!, mainLooper) } catch (e: Exception) { }
+            }
+        }
+
+        // Bước 3: hết hạn chờ (90 giây) -> dùng lastLocation nếu còn mới trong 15 phút, nới hơn trước
+        lifecycleScope.launch {
+            delay(90_000L)
+            if (!done) {
+                cb2?.let { try { client.removeLocationUpdates(it) } catch (e: Exception) { } }
                 client.lastLocation
-                    .addOnSuccessListener { ll -> finish(if (ll != null && System.currentTimeMillis() - ll.time < 5 * 60_000L) ll else null) }
+                    .addOnSuccessListener { ll -> finish(if (ll != null && System.currentTimeMillis() - ll.time < 15 * 60_000L) ll else null) }
                     .addOnFailureListener { finish(null) }
             }
         }
