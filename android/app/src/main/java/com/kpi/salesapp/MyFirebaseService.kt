@@ -130,6 +130,11 @@ class MyFirebaseService : FirebaseMessagingService() {
             .setContentIntent(pi)
             .build()
         NotificationManagerCompat.from(this).notify(UPDATE_NOTIF_ID, n)
+        @Suppress("DEPRECATION")
+        getSystemService(android.os.PowerManager::class.java)
+            .newWakeLock(android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK or
+                android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP, "kpi:update")
+            .acquire(5000L)
         var raw = resources.getIdentifier("update_moi", "raw", packageName)
         if (raw == 0) raw = R.raw.sup_ton_dau_ca   // chưa có file giọng nói thì dùng tiếng cũ
         PushChannels.play(this, raw)
