@@ -460,8 +460,8 @@ details.fold[open] > summary { margin-bottom:8px; }
 <details class="fold" style="margin-bottom:8px">
   <summary class="grp-sec" style="margin:0">📍 Bắt buộc bật GPS khi lưu</summary>
   <div class="sch-box">
-    <label class="sw"><input type="checkbox" id="a_gpsRequired" onchange="adminSaveGpsRequired()"> <span>Bắt buộc bật GPS với WEB khi lưu Tồn đầu &amp; KPI bán hàng</span></label>
-    <div class="hint" style="text-align:left;margin:0">Bật: người dùng web phải cấp quyền Vị trí, nếu không sẽ có cảnh báo và không lưu được (server cũng chặn). Tắt: web không yêu cầu.<br><b>App Android LUÔN bắt buộc GPS</b> (không phụ thuộc công tắc này). Admin luôn được miễn.</div>
+    <label class="sw"><input type="checkbox" id="a_gpsRequired" onchange="adminSaveGpsRequired()"> <span>Bắt buộc bật GPS khi lưu Tồn đầu &amp; KPI bán hàng (áp dụng cả Web và App)</span></label>
+    <div class="hint" style="text-align:left;margin:0">Bật: cả web và app phải cấp quyền Vị trí, nếu không sẽ có cảnh báo và không lưu được (server cũng chặn). Tắt: không yêu cầu GPS ở cả hai. Admin luôn được miễn.</div>
   </div>
 </details>
 <div class="grp-sec">⏱️ Thời gian chờ nhập Tồn cuối (phút)</div>
@@ -3246,7 +3246,7 @@ window.__locResult = function(id, json) {
 function requireLoc(cb) {
   if (isAdminLike() || !hasServer()) { cb(null); return; }
   var isApp = !!window.AndroidBridge;
-  if (!isApp && !gpsRequired) { cb(null); return; }   // Web: theo công tắc admin. App: luôn bắt buộc
+  if (!gpsRequired) { cb(null); return; }   // Cả Web và App: theo công tắc admin
   if (isApp && typeof AndroidBridge.getLocationForSave === 'function') {
     var retry = function() { requireLoc(cb); };
     showBlocker('📍 Đang lấy vị trí GPS...', '<div style="text-align:center">Nếu máy hiện hộp “Bật vị trí”, hãy gạt / bấm <b>BẬT</b>.</div>', true, false);
