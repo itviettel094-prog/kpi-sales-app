@@ -1494,7 +1494,7 @@ function resetSalesForm() {
   renderSalesCart();
   renderSalesProductSelect('');
 }
-function saveSalesEntry() {
+function saveSalesEntryGo() {
   requireLoc(function(loc) { saveSalesEntry_real(loc); });
 }
 function saveSalesEntry_real(loc) {
@@ -1554,6 +1554,57 @@ function saveSalesEntry_real(loc) {
     })
     .submitSalesBatch({ loc: loc, date: date, store: store, adminToken: adminToken, items: salesCart, khachTiepCan: document.getElementById('s_khach').value });
 }
+/* ===== HỎI LẠI TRƯỚC KHI LƯU (tránh bấm nhầm) ===== */
+function confirmSaveBox(title, bodyHtml, onYes) {
+  var okBtn = '<button class="btn-confirm" onclick="hideBlocker()">OK, đã hiểu</button>';
+  showBlocker(title, bodyHtml, false, false);
+  var act = document.getElementById('blockerActions');
+  act.style.display = '';
+  act.innerHTML = '<button class="btn-cancel" onclick="confirmSaveNo()">Huỷ</button>'
+    + '<button class="btn-confirm" onclick="confirmSaveYes()">✅ Lưu</button>';
+  window.__saveYes = onYes;
+}
+function confirmSaveRestore() {
+  document.getElementById('blockerActions').innerHTML = '<button class="btn-confirm" onclick="hideBlocker()">OK, đã hiểu</button>';
+}
+function confirmSaveNo() { hideBlocker(); confirmSaveRestore(); window.__saveYes = null; }
+function confirmSaveYes() {
+  var f = window.__saveYes; window.__saveYes = null;
+  hideBlocker(); confirmSaveRestore();
+  if (f) f();
+}
+function buildConfirmHtml(date, store, typeTxt, lines) {
+  return '<div class="rowline">📅 Ngày: <b>' + escHtml(fmtDMY(date)) + '</b></div>'
+    + '<div class="rowline">🏬 Cửa hàng: <b>' + escHtml(store) + '</b></div>'
+    + (typeTxt ? '<div class="rowline">📝 Loại: <b>' + escHtml(typeTxt) + '</b></div>' : '')
+    + '<div class="rowline">' + lines.map(function(l) {
+        return escHtml(l.product) + ': <b>' + escHtml(String(l.qty)) + '</b>';
+      }).join('<br>') + '</div>'
+    + '<div style="text-align:center;margin-top:6px">Kiểm tra kỹ số liệu rồi bấm <b>Lưu</b>.</div>';
+}
+function saveStockEntry() {
+  var date = document.getElementById('k_date').value;
+  var store = document.getElementById('k_store').value;
+  var lines = stockCart.slice();
+  var pq = document.getElementById('k_qty').value, pp = document.getElementById('k_product').value;
+  if (pq !== '' && pp) lines.push({ product: pp, qty: pq, mode: stockMode });
+  // Thiếu thông tin -> để hàm gốc báo lỗi như bình thường
+  if (!date || !store || store === '__add_new__' || !lines.length) { saveStockEntryGo(); return; }
+  var hasOpen = lines.some(function(c) { return c.mode === 'open'; });
+  var hasClose = lines.some(function(c) { return c.mode === 'close'; });
+  var typeTxt = (hasOpen ? 'TỒN ĐẦU' : '') + (hasOpen && hasClose ? ' + ' : '') + (hasClose ? 'TỒN CUỐI' : '');
+  confirmSaveBox('Xác nhận lưu ' + typeTxt + '?', buildConfirmHtml(date, store, typeTxt, lines), saveStockEntryGo);
+}
+function saveSalesEntry() {
+  var date = document.getElementById('s_date').value;
+  var store = document.getElementById('s_store').value;
+  var lines = salesCart.slice();
+  var pq = document.getElementById('s_qty').value, pp = document.getElementById('s_product').value;
+  if (pq !== '' && pp) lines.push({ product: pp, qty: pq });
+  if (!date || !store || store === '__add_new__' || !lines.length) { saveSalesEntryGo(); return; }
+  confirmSaveBox('Xác nhận lưu KPI bán hàng?', buildConfirmHtml(date, store, 'KPI BÁN HÀNG', lines), saveSalesEntryGo);
+}
+
 /* ===== HỘP THÔNG BÁO GIỮA MÀN HÌNH (làm mờ nền, chặn thao tác) ===== */
 function showBlocker(title, bodyHtml, loading, isErr) {
   document.getElementById('blockerSpin').style.display = loading ? '' : 'none';
@@ -1957,7 +2008,7 @@ function requireSup(silent) {
   supEl.focus();
   return false;
 }
-function saveStockEntry() {
+function saveStockEntryGo() {
   var willOpen = (stockMode === 'open') || stockCart.some(function(c){ return c.mode === 'open'; });
   if (!willOpen) { saveStockEntry_real(null); return; }
   requireLoc(function(loc) { saveStockEntry_real(loc); });
