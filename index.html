@@ -4013,7 +4013,7 @@ function checkAppJustUpdated() {
   if (seen === code) return;
   lsSet('appCodeSeen', code);
   playUpdated();
-  showToast(seen ? '✅ Cập nhật ứng dụng thành công!' : '✅ Cài đặt ứng dụng thành công!', 'success', 4000, 'center');
+  showToast('✅ Cập nhật ứng dụng thành công!', 'success', 4000, 'center');
 }
 window.addEventListener('load', function() { setTimeout(checkAppJustUpdated, 1500); });
 
