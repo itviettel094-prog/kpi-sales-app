@@ -3953,7 +3953,8 @@ var SOUND_FILES = {
   errStore: 'sounds/err-chua-chon-cua-hang.mp3',
   errDate:  'sounds/err-chua-chon-ngay.mp3',
   errKhach: 'sounds/err-chua-nhap-khach.mp3',
-  errSup:   'sounds/err-chua-chon-sup.mp3'
+  errSup:   'sounds/err-chua-chon-sup.mp3',
+  updated:  'sounds/cap-nhat-thanh-cong.mp3'
 };
 var _snd = {}, _sndQueue = [], _sndBusy = false, _sndUnlocked = false;
 Object.keys(SOUND_FILES).forEach(function(k) {
@@ -3982,6 +3983,40 @@ function unlockSounds() {
 var _anomPending = false;
 document.addEventListener('touchstart', function() { if (_anomPending) { _anomPending = false; playAnom(); } }, { passive: true });
 document.addEventListener('click', function() { if (_anomPending) { _anomPending = false; playAnom(); } });
+/* ===== PHÁT ÂM THANH 1 LẦN KHI APP VỪA CẬP NHẬT / CÀI MỚI ===== */
+var _updPending = false;
+document.addEventListener('touchstart', function() { if (_updPending) { _updPending = false; playUpdated(); } }, { passive: true });
+document.addEventListener('click', function() { if (_updPending) { _updPending = false; playUpdated(); } });
+function playUpdated() {
+  if (window.AndroidBridge && typeof AndroidBridge.playNativeSound === 'function') {
+    try { AndroidBridge.playNativeSound('updated'); return; } catch (e) {}
+  }
+  var a = _snd.updated; if (!a) return;
+  try {
+    a._real = true; a.currentTime = 0; a.muted = false;
+    var p = a.play();
+    if (p && p.catch) p.catch(function() { _updPending = true; });
+  } catch (e) { _updPending = true; }
+}
+function getAppCode() {
+  try {
+    if (window.AndroidBridge && typeof AndroidBridge.getAppVersionCode === 'function') {
+      return String(AndroidBridge.getAppVersionCode());
+    }
+  } catch (e) {}
+  return '';
+}
+function checkAppJustUpdated() {
+  var code = getAppCode();
+  if (!code) return;
+  var seen = lsGet('appCodeSeen');
+  if (seen === code) return;
+  lsSet('appCodeSeen', code);
+  playUpdated();
+  showToast(seen ? '✅ Cập nhật ứng dụng thành công!' : '✅ Cài đặt ứng dụng thành công!', 'success', 4000, 'center');
+}
+window.addEventListener('load', function() { setTimeout(checkAppJustUpdated, 1500); });
+
 function playAnom() {
   if (window.AndroidBridge && typeof AndroidBridge.playNativeSound === 'function') {
     try { AndroidBridge.playNativeSound('anom'); return; } catch (e) {}
