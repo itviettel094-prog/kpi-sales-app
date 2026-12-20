@@ -20,6 +20,7 @@ class RemindService : Service() {
     private var am: AudioManager? = null
     private var oldVol = -1
     private var plays = 0
+    private var rid = ""
     private var wl: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -30,6 +31,7 @@ class RemindService : Service() {
         val title = intent?.getStringExtra("title") ?: "⏰ Nhắc nhở"
         val body = intent?.getStringExtra("body") ?: ""
         val kind = intent?.getStringExtra("kind") ?: "open"
+        rid = intent?.getStringExtra("rid") ?: ""
         PushChannels.ensure(this)
 
         val fl = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -104,6 +106,7 @@ class RemindService : Service() {
             p.prepare()
             p.start()
             player = p
+            RemindAck.send(this, rid, "rang")
         } catch (e: Exception) { stopSelf() }
     }
 
