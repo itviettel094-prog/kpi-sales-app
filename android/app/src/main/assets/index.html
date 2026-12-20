@@ -2463,13 +2463,31 @@ var _rsKey = '';
 function updateReportStoreSelect(stores) {
   var sel = document.getElementById('r_store');
   if (!sel) return;
-  if (reportStore !== '__all__' && stores.indexOf(reportStore) === -1) reportStore = '__all__';
+  if (reportStore !== '__all__' && stores.indexOf(reportStore) === -1 && !_pendingOpenStore) reportStore = '__all__';
+  if (_pendingOpenStore && stores.indexOf(_pendingOpenStore) !== -1) _pendingOpenStore = '';
   var key = stores.join('|') + '#' + reportStore;
   if (key === _rsKey) return;
   _rsKey = key;
   sel.innerHTML = '<option value="__all__">Tất cả điểm bán</option>'
     + stores.map(function(st) { return '<option value="' + escHtml(st) + '">' + escHtml(st) + '</option>'; }).join('');
   sel.value = reportStore;
+}
+var _pendingOpenStore = '';
+function openFromNotif(view, store, mode) {
+  try {
+    if (view !== 'report' && view !== 'history' && view !== 'stock' && view !== 'sales') return;
+    if (view === 'report') {
+      document.getElementById('r_date').value = todayStr();
+      if (mode === 'open' || mode === 'close') setReportMode(mode);
+      var sp = document.getElementById('r_sup');
+      if (sp && !sp.disabled) sp.value = '';
+      if (store) {
+        _pendingOpenStore = store; reportStore = store; _rsKey = '';
+        setTimeout(function() { _pendingOpenStore = ''; }, 20000);
+      }
+    }
+    switchView(view);
+  } catch (e) {}
 }
 function onReportStoreChange() {
   reportStore = document.getElementById('r_store').value;
