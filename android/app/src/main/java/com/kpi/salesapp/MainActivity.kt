@@ -109,6 +109,7 @@ private const val SHIM_JS = """
     adminSetSosSchedule: ['adminSetSosSchedule', D, function (a) { return { sched: a[0] }; }],
     adminGetSlSheets:   ['adminGetSlSheets', D, function (a) { return {}; }],
     adminGetDevices:    ['adminGetDevices', D, function (a) { return {}; }],
+    adminGetLocLog:     ['adminGetLocLog', D, function (a) { return { date: a[0] }; }],
     adminSetSlConfig:   ['adminSetSlConfig', D, function (a) { return { cfg: a[0] }; }],
     adminSyncAll:       ['adminSyncAll', D, function (a) { return { date: a[0], sheet: a[1] }; }],
     getSosMap:          ['getSosMap', V, function (a) { return {}; }],
