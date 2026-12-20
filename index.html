@@ -2151,7 +2151,7 @@ function applyAnomalyWarning(list) {
   if (list.length > 0 && (!_anomFirstScanDone || newOnes.length)) {
     var stores = [];
     list.forEach(function(a){ if (stores.indexOf(a.store) === -1) stores.push(a.store); });
-    showToast('⚠️ Vui lòng kiểm tra Số liệu bất thường của cửa hàng: ' + stores.join(', '), 'error', 8000, 'center'); playSound('anom'); list.forEach(function(a){ openGroups[a.date + '||' + a.store] = true; }); setTimeout(function(){ switchView('history'); }, 300);
+    showToast('⚠️ Vui lòng kiểm tra Số liệu bất thường của cửa hàng: ' + stores.join(', '), 'error', 8000, 'center'); playSound('anom'); list.forEach(function(a){ openGroups[a.date + '||' + a.store] = true; }); setTimeout(function(){ if (!_pendingOpenStore) switchView('history'); }, 300);
   }
   _anomKnown = ids;
   _anomFirstScanDone = true;
@@ -2483,7 +2483,7 @@ function openFromNotif(view, store, mode) {
       if (sp && !sp.disabled) sp.value = '';
       if (store) {
         _pendingOpenStore = store; reportStore = store; _rsKey = '';
-        setTimeout(function() { _pendingOpenStore = ''; }, 20000);
+        setTimeout(function() { _pendingOpenStore = ''; }, 60000);
       }
     }
     switchView(view);
