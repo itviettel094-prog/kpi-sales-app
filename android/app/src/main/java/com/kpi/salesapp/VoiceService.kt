@@ -130,7 +130,7 @@ class VoiceService : Service() {
         val stopPi = PendingIntent.getService(
             this, 6002, Intent(this, VoiceService::class.java).setAction(ACTION_STOP), fl)
 
-        val n = NotificationCompat.Builder(this, PushChannels.VOICE)
+        val n = NotificationCompat.Builder(this, "voice_v1")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle(title)
             .setContentText(body)
