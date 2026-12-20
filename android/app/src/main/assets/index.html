@@ -464,11 +464,13 @@ details.fold[open] > summary { margin-bottom:8px; }
     <div class="hint" style="text-align:left;margin:0">Bật: cả web và app phải cấp quyền Vị trí, nếu không sẽ có cảnh báo và không lưu được (server cũng chặn). Tắt: không yêu cầu GPS ở cả hai. Admin luôn được miễn.</div>
   </div>
 </details>
-<div class="grp-sec">⏱️ Thời gian chờ nhập Tồn cuối (phút)</div>
-<div class="row row-ds">
-  <div class="input-group"><input type="number" id="a_delay" min="0" max="1440"></div>
-  <div class="input-group"><button class="btn-secondary" style="padding:9px" onclick="adminSaveDelay()">Lưu</button></div>
-</div>
+<details class="fold" style="margin-bottom:8px">
+  <summary class="grp-sec" style="margin:0">⏱️ Thời gian chờ nhập Tồn cuối (phút)</summary>
+  <div class="row row-ds">
+    <div class="input-group"><input type="number" id="a_delay" min="0" max="1440"></div>
+    <div class="input-group"><button class="btn-secondary" style="padding:9px" onclick="adminSaveDelay()">Lưu</button></div>
+  </div>
+</details>
 
 <div class="grp-sec">🎁 Số lon quà tặng tối đa (mỗi loại/ngày/điểm bán)</div>
 <div class="row row-ds">
@@ -543,24 +545,26 @@ details.fold[open] > summary { margin-bottom:8px; }
       <div class="input-group"><button class="btn-secondary" style="padding:9px" onclick="adminCheckSync()">Kiểm tra</button></div>
     </div>
     <div id="a_syncList"></div>
-    <div class="grp-sec">🚨 Báo động khẩn cấp</div>
-    <div class="sch-box">
-      <label class="sw"><input type="checkbox" id="a_sosEnabled" onchange="adminSaveSosEnabled()"> <span>Bật nút SOS cho nhân viên</span></label>
-      <div class="hint" style="text-align:left;margin:0 0 8px">Tắt: nút SOS sẽ ẩn hẳn với nhân viên và Sup. Admin luôn gửi được (để thử).</div>
-      <details class="fold">
-        <summary class="grp-sec" style="margin:0">⏰ Hẹn giờ ẩn/hiện nút SOS</summary>
-        <div class="hint" style="margin-bottom:6px">Bật: nút SOS chỉ hiện trong khung giờ đã đặt. Tắt: hiện cả ngày (nếu công tắc trên đang bật). Admin luôn thấy nút.</div>
-        <label class="sw"><input type="checkbox" id="a_sosSched_on"> <span>Bật hẹn giờ</span></label>
-        <div class="row row-ds">
-          <div class="input-group"><label class="input-label">Hiện từ</label><input type="time" id="a_sosSched_from"></div>
-          <div class="input-group"><label class="input-label">Đến</label><input type="time" id="a_sosSched_to"></div>
-        </div>
-        <button class="btn-secondary btn-add-line" onclick="adminSaveSosSchedule()">💾 Lưu hẹn giờ SOS</button>
-        <div class="hint" id="a_sosSchedInfo" style="color:#8a6d00;font-weight:700"></div>
-      </details>
-    </div>
-    <input type="text" id="a_sosMsg" placeholder="Nội dung (tuỳ chọn)" style="margin-bottom:6px">
-    <button class="btn-danger" style="width:100%;margin-bottom:10px;padding:11px" onclick="adminSendSOS()">🚨 PHÁT CHUÔNG KHẨN CẤP TỚI TẤT CẢ</button>
+    <details class="fold" style="margin-bottom:8px">
+      <summary class="grp-sec" style="margin:0">🚨 Báo động khẩn cấp</summary>
+      <div class="sch-box">
+        <label class="sw"><input type="checkbox" id="a_sosEnabled" onchange="adminSaveSosEnabled()"> <span>Bật nút SOS cho nhân viên</span></label>
+        <div class="hint" style="text-align:left;margin:0 0 8px">Tắt: nút SOS sẽ ẩn hẳn với nhân viên và Sup. Admin luôn gửi được (để thử).</div>
+        <details class="fold">
+          <summary class="grp-sec" style="margin:0">⏰ Hẹn giờ ẩn/hiện nút SOS</summary>
+          <div class="hint" style="margin-bottom:6px">Bật: nút SOS chỉ hiện trong khung giờ đã đặt. Tắt: hiện cả ngày (nếu công tắc trên đang bật). Admin luôn thấy nút.</div>
+          <label class="sw"><input type="checkbox" id="a_sosSched_on"> <span>Bật hẹn giờ</span></label>
+          <div class="row row-ds">
+            <div class="input-group"><label class="input-label">Hiện từ</label><input type="time" id="a_sosSched_from"></div>
+            <div class="input-group"><label class="input-label">Đến</label><input type="time" id="a_sosSched_to"></div>
+          </div>
+          <button class="btn-secondary btn-add-line" onclick="adminSaveSosSchedule()">💾 Lưu hẹn giờ SOS</button>
+          <div class="hint" id="a_sosSchedInfo" style="color:#8a6d00;font-weight:700"></div>
+        </details>
+      </div>
+      <input type="text" id="a_sosMsg" placeholder="Nội dung (tuỳ chọn)" style="margin-bottom:6px">
+      <button class="btn-danger" style="width:100%;margin-bottom:10px;padding:11px" onclick="adminSendSOS()">🚨 PHÁT CHUÔNG KHẨN CẤP TỚI TẤT CẢ</button>
+    </details>
     <div class="grp-sec">🏬 Cửa hàng</div>
     <div id="a_storeList"></div>
     <button class="btn-secondary btn-add-line" onclick="adminAddCat('store')">➕ Thêm cửa hàng</button>
@@ -2469,7 +2473,21 @@ function updateReportStoreSelect(stores) {
 }
 function onReportStoreChange() {
   reportStore = document.getElementById('r_store').value;
-  buildReport();
+  if (!autoPickReportMode()) buildReport();
+}
+
+// Chọn 1 điểm bán cụ thể: ưu tiên nhảy tới tab đã có dữ liệu (Tồn cuối trước, rồi Tồn đầu).
+// Trả về true nếu đã đổi tab (và đã tự buildReport), false nếu không đổi gì.
+function autoPickReportMode() {
+  if (reportStore === '__all__') return false;
+  var date = document.getElementById('r_date').value;
+  var rows = _reportStock.filter(function(r) { return r.date === date && String(r.store).trim() === reportStore; });
+  if (!rows.length) return false;
+  var hasClose = rows.some(function(r) { return hasVal(r.tonCuoi) && !r.fromSalesOnly; });
+  var hasOpen = rows.some(function(r) { return hasVal(r.tonDau); });
+  if (hasClose && reportMode !== 'close') { setReportMode('close'); return true; }
+  if (!hasClose && hasOpen && reportMode !== 'open') { setReportMode('open'); return true; }
+  return false;
 }
 
 /* Điểm bán chưa nhập: tick OFF = điểm nghỉ; không tick = CHƯA NHẬP
@@ -2600,6 +2618,7 @@ function buildReport() {
     var shownG = reportStore === '__all__'
       ? groupStores.filter(function(st){ return storesF.indexOf(st) !== -1; })
       : groupStores.filter(function(st){ return st === reportStore; });
+    var doneG = groupStores.filter(function(st){ return storesF.indexOf(st) !== -1; }).length;
     var missingAllG = (reportStore === '__all__')
       ? groupStores.filter(function(st){ return storesF.indexOf(st) === -1; })
       : [];
@@ -2610,7 +2629,7 @@ function buildReport() {
       : groupStores.length - groupStores.filter(function(st){ return offMapEarly[date + '|' + st]; }).length;
 
     var lines = [];
-    lines.push('Số điểm PG check ' + (isClose ? 'out' : 'in') + ': ' + shownG.length + '/' + checked);
+    lines.push('Số điểm PG check ' + (isClose ? 'out' : 'in') + ': ' + doneG + '/' + checked);
 
     var blocks = [];
     shownG.forEach(function(st) {
