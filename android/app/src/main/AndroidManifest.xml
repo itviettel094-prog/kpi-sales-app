@@ -68,6 +68,12 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <!-- Phát giọng nhắc nhập Tồn đầu / kết thúc ca -->
+        <service
+            android:name=".RemindService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_channel_id"
             android:value="sup_open_v2" />
