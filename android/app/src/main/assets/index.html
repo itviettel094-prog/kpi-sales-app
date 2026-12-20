@@ -168,6 +168,13 @@ details.fold > summary::before { content:"▶"; font-size:.7rem; color:#28a745; 
 details.fold[open] > summary::before { transform:rotate(90deg); }
 details.fold[open] > summary { margin-bottom:8px; }
 #toast-center { position:fixed; inset:0; z-index:10002; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; pointer-events:none; padding:0 16px; box-sizing:border-box; }
+.prog-list { text-align:left; margin-top:4px; }
+.prog-step { display:flex; align-items:center; gap:8px; padding:7px 10px; border:1px solid #c8e6c9; border-radius:8px; margin-bottom:6px; background:#f6fbf7; font-size:.8rem; font-weight:700; color:#999; }
+.prog-step .pi { width:20px; text-align:center; flex-shrink:0; }
+.prog-step.active { color:#1565c0; border-color:#1565c0; background:#e3f2fd; }
+.prog-step.done { color:#1e7e34; border-color:#28a745; background:#e8f5e9; }
+.prog-step.fail { color:#dc3545; border-color:#dc3545; background:#fdecee; }
+.prog-mini { width:14px; height:14px; border:2px solid #bbdefb; border-top-color:#1565c0; border-radius:50%; display:inline-block; animation:spin .8s linear infinite; }
 .spinner { width:34px; height:34px; border:4px solid #c8e6c9; border-top-color:#28a745; border-radius:50%; margin:6px auto 10px; animation:spin .8s linear infinite; }
 @keyframes spin { to { transform:rotate(360deg); } }
 #warnOverlay { display:none; position:fixed; inset:0; z-index:99998; pointer-events:none; box-shadow: inset 0 0 0 12px rgba(220,53,69,1), inset 0 0 90px 20px rgba(220,53,69,.85); animation:warnBlink .7s ease-in-out infinite; }
@@ -1618,7 +1625,38 @@ function showBlocker(title, bodyHtml, loading, isErr) {
   document.getElementById('blockerActions').style.display = loading ? 'none' : '';
   document.getElementById('blocker').classList.add('open');
 }
-function hideBlocker() { document.getElementById('blocker').classList.remove('open'); }
+function hideBlocker() { stopProgress(); document.getElementById('blocker').classList.remove('open'); }
+
+/* ===== TIẾN TRÌNH LƯU (các bước chạy theo thời gian) ===== */
+var _progTimer = null, _progSteps = [], _progIdx = 0;
+function _progRender(allDone, failed) {
+  var box = document.getElementById('blockerBody');
+  if (!box) return;
+  box.style.textAlign = 'left';
+  box.innerHTML = '<div class="prog-list">' + _progSteps.map(function(s, i) {
+    var cls = '', icon = '⬜';
+    if (failed && i === _progIdx) { cls = ' fail'; icon = '❌'; }
+    else if (allDone || i < _progIdx) { cls = ' done'; icon = '✅'; }
+    else if (i === _progIdx) { cls = ' active'; icon = '<span class="prog-mini"></span>'; }
+    return '<div class="prog-step' + cls + '"><span class="pi">' + icon + '</span><span>' + escHtml(s) + '</span></div>';
+  }).join('') + '</div>';
+}
+function startProgress(title, steps) {
+  stopProgress();
+  _progSteps = steps; _progIdx = 0;
+  showBlocker(title, '', false, false);
+  document.getElementById('blockerActions').style.display = 'none';
+  _progRender(false, false);
+  _progTimer = setInterval(function() {
+    if (_progIdx < _progSteps.length - 1) { _progIdx++; _progRender(false, false); }
+  }, 1300);
+}
+function stopProgress() { if (_progTimer) { clearInterval(_progTimer); _progTimer = null; } }
+function finishProgress(ok) {
+  stopProgress();
+  if (ok) _progIdx = _progSteps.length;
+  _progRender(!!ok, !ok);
+}
 
 function buildSavedHtml(res, mode) {
   var s = res.saved || {}, h = '';
@@ -2053,14 +2091,20 @@ function saveStockEntry_real(loc) {
   btn.disabled = true; btn.textContent = 'ĐANG LƯU...';
   var savedMode = stockMode;
   var modeTxt = savedMode === 'open' ? 'TỒN ĐẦU' : 'TỒN CUỐI';
-  showBlocker('Đang lưu ' + modeTxt + '...', '<div style="text-align:center;width:100%">Vui lòng chờ, không bấm hoặc nhập thêm.</div>', true, false);
+  var _steps = (savedMode === 'open')
+    ? ['Kiểm tra dữ liệu & quyền nhập', 'Xác thực vị trí đã lấy', 'Ghi Tồn đầu vào sheet "Tồn kho"', 'Gửi thông báo cho Sup / Admin']
+    : ['Kiểm tra dữ liệu & quyền nhập', 'Ghi Tồn cuối vào sheet "Tồn kho"', 'Tính số bán (Tồn đầu − Tồn cuối)', 'Ghi vào sheet "Bán hàng"', 'Đồng bộ số khách tiếp cận', 'Gửi thông báo cho Sup / Admin'];
+  startProgress('Đang lưu ' + modeTxt + '...', _steps);
 
   GAS_RUN
     .withSuccessHandler(function(res) {
       btn.disabled = false; btn.textContent = '✅ Xác Nhận Lưu';
       if (res.ok) {
+        finishProgress(true);
         playSound(savedMode === 'open' ? 'pgOpen' : 'pgClose');
-        showBlocker('✅ Đã lưu ' + res.count + ' dòng ' + modeTxt + ' thành công!', buildSavedHtml(res, savedMode), false, false);
+        setTimeout(function() {
+          showBlocker('✅ Đã lưu ' + res.count + ' dòng ' + modeTxt + ' thành công!', buildSavedHtml(res, savedMode), false, false);
+        }, 700);
         if (res.warnings && res.warnings.length) {
           showToast('⚠️ Kiểm tra lại: ' + res.warnings.map(function(w) { return w.product + ' (Tồn cuối ' + w.tonCuoi + ' > Tồn đầu ' + w.tonDau + ')'; }).join('; '), 'warn', 12000);
         }
@@ -2076,12 +2120,14 @@ function saveStockEntry_real(loc) {
           fetchStockBundle(date, function(){ renderStockProductSelect(''); refreshStockMode(); });
         }
       } else {
+        stopProgress();
         showBlocker('❌ Lưu không thành công', escHtml(res.error || 'Lỗi không xác định'), false, true);
         fetchStockBundle(date, function(){ renderStockProductSelect(''); refreshStockMode(); });
       }
     })
     .withFailureHandler(function(err) {
       btn.disabled = false; btn.textContent = '✅ Xác Nhận Lưu';
+      stopProgress();
       showBlocker('❌ Lỗi kết nối', escHtml('Lỗi: ' + err.message), false, true);
     })
     .submitStockBatch({ loc: loc, date: date, store: store, adminToken: adminToken, khachTiepCan: (savedMode === 'close' ? document.getElementById('k_khach').value : ''), items: stockCart.map(function(c){ return { product: c.product, qty: c.qty, mode: c.mode }; }) });
