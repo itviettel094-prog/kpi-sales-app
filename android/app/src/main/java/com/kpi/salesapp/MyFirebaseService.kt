@@ -61,9 +61,9 @@ class MyFirebaseService : FirebaseMessagingService() {
 
         val intent = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            .putExtra("openView", d["openView"] ?: "")
+            .putExtra("openView", d["openView"] ?: (if (type == "anom") "history" else if (isClose || type == "open") "report" else ""))
             .putExtra("openStore", d["openStore"] ?: "")
-            .putExtra("openMode", d["openMode"] ?: "")
+            .putExtra("openMode", d["openMode"] ?: (if (isClose) "close" else if (type == "open") "open" else ""))
         val pi = PendingIntent.getActivity(
             this, (System.currentTimeMillis() and 0x7fffffff).toInt(), intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
