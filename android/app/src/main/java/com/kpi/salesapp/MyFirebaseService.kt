@@ -61,6 +61,8 @@ class MyFirebaseService : FirebaseMessagingService() {
 
         val intent = Intent(this, LoginActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            .putExtra("openView", d["openView"] ?: "")
+            .putExtra("openStore", d["openStore"] ?: "")
         val pi = PendingIntent.getActivity(
             this, type.hashCode(), intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
