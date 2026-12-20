@@ -467,7 +467,7 @@ details.fold[open] > summary { margin-bottom:8px; }
 <details class="fold" style="margin-bottom:8px">
   <summary class="grp-sec" style="margin:0">📍 Bắt buộc bật GPS khi lưu</summary>
   <div class="sch-box">
-    <label class="sw"><input type="checkbox" id="a_gpsRequired" onchange="adminSaveGpsRequired()"> <span>Bắt buộc bật GPS khi lưu Tồn đầu &amp; KPI bán hàng (áp dụng cả Web và App)</span></label>
+    <label class="sw"><input type="checkbox" id="a_gpsRequired" onchange="adminSaveGpsRequired()"> <span>Bắt buộc bật GPS khi lưu Tồn đầu, Tồn cuối &amp; KPI bán hàng (áp dụng cả Web và App)</span></label>
     <div class="hint" style="text-align:left;margin:0">Bật: cả web và app phải cấp quyền Vị trí, nếu không sẽ có cảnh báo và không lưu được (server cũng chặn). Tắt: không yêu cầu GPS ở cả hai. Admin luôn được miễn.</div>
   </div>
 </details>
@@ -530,6 +530,16 @@ details.fold[open] > summary { margin-bottom:8px; }
       <summary class="grp-sec" style="margin:0">📲 Ai đã cài app / phiên bản</summary>
       <button class="btn-secondary btn-add-line" onclick="loadDevices()">🔄 Làm mới</button>
       <div id="a_devices"></div>
+    </details>
+    <details class="fold" style="margin-bottom:8px">
+      <summary class="grp-sec" style="margin:0">📍 Lịch sử vị trí khi lưu Tồn / KPI</summary>
+      <div class="hint" style="text-align:left">Mỗi lần lưu Tồn đầu, Tồn cuối, KPI bán hàng đều được ghi lại (cả lần không có vị trí). Dữ liệu gốc nằm ở sheet "Lịch sử vị trí".</div>
+      <div class="row row-ds">
+        <div class="input-group"><label class="input-label">Ngày lưu (trống = mới nhất)</label><input type="date" id="a_locDate"></div>
+        <div class="input-group"><label class="input-label">Lọc email / cửa hàng</label><input type="text" id="a_locFilter" placeholder="gõ để lọc"></div>
+      </div>
+      <button class="btn-secondary btn-add-line" onclick="loadLocLog()">🔄 Xem lịch sử vị trí</button>
+      <div id="a_locLog"></div>
     </details>
 <details class="fold" style="margin-bottom:8px">
   <summary class="grp-sec" style="margin:0">📊 Nơi đổ dữ liệu sản lượng</summary>
@@ -1506,6 +1516,8 @@ function resetSalesForm() {
   renderSalesProductSelect('');
 }
 function saveSalesEntryGo() {
+  _attempt = { action: 'KPI bán hàng', date: document.getElementById('s_date').value,
+               store: document.getElementById('s_store').value, count: salesCart.length };
   requireLoc(function(loc) { saveSalesEntry_real(loc); });
 }
 function saveSalesEntry_real(loc) {
@@ -2051,8 +2063,14 @@ function requireSup(silent) {
   return false;
 }
 function saveStockEntryGo() {
+  var _ms = stockCart.map(function(c){ return c.mode; });
+  if (document.getElementById('k_qty').value !== '' || !_ms.length) _ms.push(stockMode);
+  var _o = _ms.indexOf('open') !== -1, _c = _ms.indexOf('close') !== -1;
+  _attempt = { action: (_o && _c) ? 'Tồn đầu + Tồn cuối' : (_c ? 'Tồn cuối' : 'Tồn đầu'),
+               date: document.getElementById('k_date').value,
+               store: document.getElementById('k_store').value, count: stockCart.length };
   var willOpen = (stockMode === 'open') || stockCart.some(function(c){ return c.mode === 'open'; });
-  if (!willOpen) { saveStockEntry_real(null); return; }
+  /* luôn lấy vị trí cả Tồn đầu lẫn Tồn cuối */
   requireLoc(function(loc) { saveStockEntry_real(loc); });
 }
 function saveStockEntry_real(loc) {
@@ -3118,6 +3136,56 @@ function adminSaveMissingMin() {
     .withFailureHandler(adminFail)
     .adminSetMissingAlertMin(Number(v), adminToken);
 }
+/* Lấy vị trí "mềm": cố gắng lấy nhưng không chặn việc lưu nếu thất bại */
+function softLoc(cb) {
+  if (!hasServer() || !navigator.geolocation) { cb(null); return; }
+  var done = false;
+  var t = setTimeout(function() { if (!done) { done = true; cb(null); } }, 6000);
+  navigator.geolocation.getCurrentPosition(
+    function(p) {
+      if (done) return; done = true; clearTimeout(t);
+      _sendLoc(p);
+      cb({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy });
+    },
+    function() { if (done) return; done = true; clearTimeout(t); cb(null); },
+    { enableHighAccuracy: false, timeout: 5000, maximumAge: 60000 }
+  );
+}
+function loadLocLog() {
+  var box = document.getElementById('a_locLog');
+  if (!box) return;
+  if (!hasServer()) { box.innerHTML = '<div class="hint">(Demo)</div>'; return; }
+  var d = document.getElementById('a_locDate').value;
+  var q = document.getElementById('a_locFilter').value.trim().toLowerCase();
+  box.innerHTML = '<div class="hint">⏳ Đang tải...</div>';
+  GAS_RUN
+    .withSuccessHandler(function(res) {
+      if (!res || !res.ok) { box.innerHTML = '<div class="msg error">' + escHtml((res && res.error) || 'Lỗi') + '</div>'; return; }
+      var list = res.list.filter(function(x) {
+        return !q || (x.email + ' ' + x.store + ' ' + x.action).toLowerCase().indexOf(q) !== -1;
+      });
+      if (!list.length) { box.innerHTML = '<div class="hint">Không có dữ liệu.</div>'; return; }
+      var noLoc = list.filter(function(x) { return x.lat === '' || x.lat === null; }).length;
+      box.innerHTML = '<div class="hint" style="text-align:left">Hiển thị <b>' + list.length + '</b> lần lưu'
+        + (noLoc ? ' · <b style="color:#dc3545">' + noLoc + ' lần KHÔNG có vị trí</b>' : '') + '</div>'
+        + list.map(function(x) {
+          var has = x.lat !== '' && x.lat !== null && x.lng !== '' && x.lng !== null;
+          var loc = has
+            ? '<a href="https://www.google.com/maps?q=' + x.lat + ',' + x.lng + '" target="_blank" rel="noopener">📍 Xem vị trí</a>'
+              + (x.acc ? ' <span style="color:#888">(±' + Math.round(x.acc) + 'm)</span>' : '')
+            : '<b style="color:#dc3545">⚠️ ' + escHtml(x.note || 'Không có vị trí') + '</b>';
+          var pill = x.action.indexOf('cuối') !== -1 ? 'pill-close' : 'pill-open'; var rejected = x.status === 'Từ chối';
+          return '<div class="cat-row" style="display:block' + ((has && !rejected) ? '' : ';border-color:#dc3545;background:#fdecee') + '">'
+            + '<div style="font-weight:800;word-break:break-all">' + escHtml(x.email) + ' <span style="color:#666;font-weight:600">· ' + escHtml(x.tag) + '</span></div>'
+            + '<div style="font-size:.7rem;margin:2px 0"><span class="pill ' + pill + '">' + escHtml(x.action) + '</span> ' + (rejected ? '<b style="color:#dc3545">❌ BỊ TỪ CHỐI</b> ' : '')
+            + escHtml(x.store) + ' · ' + escHtml(String(x.count)) + ' dòng · ngày ' + escHtml(fmtDMY(x.date)) + '</div>'
+            + '<div style="font-size:.68rem;color:#666">🕒 ' + escHtml(x.time) + ' · ' + escHtml(x.source) + '</div>' + (rejected ? '<div style="font-size:.7rem;color:#b02a37">' + escHtml(x.note) + '</div>' : '')
+            + '<div style="font-size:.7rem;margin-top:2px">' + loc + '</div></div>';
+        }).join('');
+    })
+    .withFailureHandler(function(err) { box.innerHTML = '<div class="msg error">' + escHtml(err.message) + '</div>'; })
+    .adminGetLocLog(d, adminToken);
+}
 function adminReqLoc(el) {
   var email = el.getAttribute('data-em');
   if (!confirm('Yêu cầu lấy vị trí ngay của:\n' + email + ' ?')) return;
@@ -3363,7 +3431,15 @@ function gpsBlockClose() {
   hideBlocker();
   document.getElementById('blockerActions').innerHTML = '<button class="btn-confirm" onclick="hideBlocker()">OK, đã hiểu</button>';
 }
+var _attempt = null;
+function reportBlocked(msg) {
+  if (!hasServer() || !_attempt || isAdminLike()) return;
+  var reason = String(msg || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  GAS_RUN.withSuccessHandler(function(){}).withFailureHandler(function(){})
+    .logBlockedAttempt({ action: _attempt.action, date: _attempt.date, store: _attempt.store, count: _attempt.count, reason: reason });
+}
 function gpsBlock(msg, retry) {
+  reportBlocked(msg);
   showBlocker('📍 Bắt buộc bật định vị (GPS)', '<div style="text-align:center">' + msg + '</div>', false, true);
   window.__gpsRetry2 = retry;
   var act = document.getElementById('blockerActions');
@@ -3378,9 +3454,10 @@ window.__locResult = function(id, json) {
   f(r);
 };
 function requireLoc(cb) {
-  if (isAdminLike() || !hasServer()) { cb(null); return; }
+  if (!hasServer()) { cb(null); return; }
+  if (isAdminLike()) { softLoc(cb); return; }
   var isApp = !!window.AndroidBridge;
-  if (!gpsRequired) { cb(null); return; }   // Cả Web và App: theo công tắc admin
+  if (!gpsRequired) { softLoc(cb); return; }   // Cả Web và App: theo công tắc admin
   if (isApp && typeof AndroidBridge.getLocationForSave === 'function') {
     var retry = function() { requireLoc(cb); };
     showBlocker('📍 Đang lấy vị trí GPS...', '<div style="text-align:center">Nếu máy hiện hộp “Bật vị trí”, hãy gạt / bấm <b>BẬT</b>.</div>', true, false);
