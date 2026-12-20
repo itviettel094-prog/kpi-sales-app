@@ -582,6 +582,27 @@ details.fold[open] > summary { margin-bottom:8px; }
       <input type="text" id="a_sosMsg" placeholder="Nội dung (tuỳ chọn)" style="margin-bottom:6px">
       <button class="btn-danger" style="width:100%;margin-bottom:10px;padding:11px" onclick="adminSendSOS()">🚨 PHÁT CHUÔNG KHẨN CẤP TỚI TẤT CẢ</button>
     </details>
+<details class="fold" style="margin-bottom:8px">
+  <summary class="grp-sec" style="margin:0">🔔 Nhắc PG nhập Tồn / KPI (âm thanh)</summary>
+  <div class="sch-box">
+    <div class="hint" style="text-align:left;margin:0 0 8px">Gửi âm thanh nhắc tới PG chưa nhập. App Android: kêu ngay kể cả tắt màn hình, âm lượng tối đa. Web: kêu khi PG mở web. PG đã nhập rồi sẽ tự bị bỏ qua.</div>
+    <div class="input-group"><label class="input-label">Loại nhắc</label>
+      <select id="a_remKind" onchange="adminLoadRemind()">
+        <option value="open">Chưa nhập Tồn đầu (yêu cầu nhập tồn đầu ca)</option>
+        <option value="close">Chưa nhập KPI / Tồn cuối (kết thúc ca làm việc)</option>
+      </select>
+    </div>
+    <button class="btn-secondary btn-add-line" style="margin-top:8px" onclick="adminLoadRemind()">🔄 Tải danh sách PG</button>
+    <div id="a_remList"></div>
+    <div class="input-group"><label class="input-label">Thêm email PG khác (mỗi dòng 1 email)</label>
+      <textarea id="a_remExtra" rows="2" style="width:100%;box-sizing:border-box;border:1.5px solid #28a745;border-radius:8px;padding:8px;font-family:inherit;font-size:.8rem"></textarea>
+    </div>
+    <button class="btn-submit" onclick="adminSendRemind(false)">🔔 Gửi cho PG đã chọn</button>
+    <button class="btn-secondary btn-add-line" style="margin-top:8px;margin-bottom:0" onclick="adminSendRemind(true)">📢 Gửi tất cả PG chưa nhập</button>
+    <div id="a_remResult" style="margin-top:8px"></div>
+  </div>
+</details>
+
     <div class="grp-sec">🏬 Cửa hàng</div>
     <div id="a_storeList"></div>
     <button class="btn-secondary btn-add-line" onclick="adminAddCat('store')">➕ Thêm cửa hàng</button>
@@ -3691,6 +3712,35 @@ setInterval(checkMyLocationRequest, 15000);
 var _origSetToken = _setToken;
 _setToken = function(t) { _origSetToken(t); setTimeout(requestLocationNow, 300); };
 setInterval(checkSos, 10000);
+/* ===== NHẮC PG BẰNG ÂM THANH (chỉ cho WEB; app Android nhận qua FCM) ===== */
+var _remPending = '';
+function playRemind(kind) {
+  var a = _snd[kind === 'close' ? 'remindClose' : 'remindOpen']; if (!a) return;
+  Object.keys(_snd).forEach(function(k) { try { _snd[k].pause(); _snd[k].currentTime = 0; } catch (e) {} });
+  try {
+    a._real = true; a.muted = false; a.volume = 1; a.currentTime = 0;
+    var p = a.play();
+    if (p && p.catch) p.catch(function() { _remPending = kind; });
+  } catch (e) { _remPending = kind; }
+}
+['click', 'touchstart', 'keydown'].forEach(function(ev) {
+  document.addEventListener(ev, function() { if (_remPending) { var k = _remPending; _remPending = ''; playRemind(k); } }, { passive: true });
+});
+function checkRemind() {
+  if (window.AndroidBridge || !hasServer()) return;
+  if (typeof _tokenValid === 'function' && !_tokenValid()) return;
+  GAS_RUN
+    .withSuccessHandler(function(r) {
+      if (!r || !r.pending) return;
+      showToast('🔔 ' + r.title + ' — ' + r.body, 'warn', 12000, 'center');
+      playRemind(r.kind);
+    })
+    .withFailureHandler(function() {})
+    .checkRemind();
+}
+setInterval(checkRemind, 20000);
+window.addEventListener('load', function() { setTimeout(checkRemind, 2500); });
+document.addEventListener('visibilitychange', function() { if (!document.hidden) checkRemind(); });
 window.addEventListener('load', function() { setTimeout(checkSos, 3000); });
 document.addEventListener('visibilitychange', function() { if (!document.hidden) checkSos(); });
 
@@ -3749,6 +3799,51 @@ function adminSendSOS() {
     })
     .withFailureHandler(adminFail)
     .adminSendSOS(document.getElementById('a_sosMsg').value, adminToken);
+}
+
+function adminLoadRemind() {
+  var box = document.getElementById('a_remList');
+  var kind = document.getElementById('a_remKind').value;
+  if (!hasServer()) { box.innerHTML = '<div class="hint">(Demo)</div>'; return; }
+  box.innerHTML = '<div class="hint">⏳ Đang tải...</div>';
+  GAS_RUN
+    .withSuccessHandler(function(res) {
+      if (!res || !res.ok) { box.innerHTML = '<div class="msg error">' + escHtml((res && res.error) || 'Lỗi') + '</div>'; return; }
+      if (!res.list.length) { box.innerHTML = '<div class="hint">Chưa có PG nào trong hệ thống. Hãy gõ email vào ô bên dưới.</div>'; return; }
+      var todo = res.list.filter(function(x) { return !x.done; }).length;
+      box.innerHTML = '<div class="hint" style="text-align:left">Chưa nhập: <b style="color:#dc3545">' + todo + '</b> / ' + res.list.length + ' PG</div>'
+        + res.list.map(function(x) {
+          var st = x.done ? '✅ đã nhập' : (x.hasApp ? '📲 có app' : '🌐 chỉ web');
+          return '<label class="sw" style="margin:2px 0"><input type="checkbox" class="rem-chk" value="' + escHtml(x.email) + '"'
+            + (x.done ? ' disabled' : ' checked') + '> <span style="word-break:break-all;font-size:.72rem">' + escHtml(x.email) + ' — ' + st + '</span></label>';
+        }).join('');
+    })
+    .withFailureHandler(adminFail)
+    .adminGetRemindCandidates(kind, adminToken);
+}
+function adminSendRemind(all) {
+  var kind = document.getElementById('a_remKind').value;
+  var emails = [];
+  if (!all) {
+    document.querySelectorAll('#a_remList .rem-chk:checked').forEach(function(c) { emails.push(c.value); });
+    document.getElementById('a_remExtra').value.split(/[\n,;\s]+/).forEach(function(s) { s = s.trim().toLowerCase(); if (s) emails.push(s); });
+    if (!emails.length) { showToast('Chưa chọn PG nào.', 'error'); return; }
+  }
+  var label = kind === 'close' ? 'KẾT THÚC CA (nhập KPI / Tồn cuối)' : 'NHẬP TỒN ĐẦU CA';
+  if (!confirm('Phát âm thanh nhắc "' + label + '" tới ' + (all ? 'TẤT CẢ PG chưa nhập' : emails.length + ' PG đã chọn') + '?')) return;
+  if (!hasServer()) { showToast('(Demo) Đã gửi.', 'success'); return; }
+  var box = document.getElementById('a_remResult');
+  box.innerHTML = '<div class="hint">⏳ Đang gửi...</div>';
+  GAS_RUN
+    .withSuccessHandler(function(res) {
+      if (!res || !res.ok) { box.innerHTML = '<div class="msg error">' + escHtml((res && res.error) || 'Lỗi') + '</div>'; return; }
+      box.innerHTML = '<div class="msg success">Đã nhắc ' + res.targeted.length + ' PG (đẩy thẳng tới ' + res.pushed + ' máy Android; số còn lại sẽ nghe khi mở web).</div>'
+        + '<div class="hint" style="text-align:left;word-break:break-all">Đã gửi: ' + escHtml(res.targeted.join(', ')) + '</div>'
+        + (res.skipped.length ? '<div class="hint" style="text-align:left;word-break:break-all">Bỏ qua (đã nhập): ' + escHtml(res.skipped.join(', ')) + '</div>' : '');
+      adminLoadRemind();
+    })
+    .withFailureHandler(adminFail)
+    .adminRemind(kind, all ? [] : emails, adminToken);
 }
 function adminLoadSlSheets() {
   if (!hasServer()) return;
@@ -4114,7 +4209,9 @@ var SOUND_FILES = {
   errDate:  'sounds/err-chua-chon-ngay.mp3',
   errKhach: 'sounds/err-chua-nhap-khach.mp3',
   errSup:   'sounds/err-chua-chon-sup.mp3',
-  updated:  'sounds/cap-nhat-thanh-cong.mp3'
+  updated:  'sounds/cap-nhat-thanh-cong.mp3',
+  remindOpen:  'sounds/yeucaunhaptondauca.mp3',
+  remindClose: 'sounds/ketthuccalamviec.mp3'
 };
 var _snd = {}, _sndQueue = [], _sndBusy = false, _sndUnlocked = false;
 Object.keys(SOUND_FILES).forEach(function(k) {
