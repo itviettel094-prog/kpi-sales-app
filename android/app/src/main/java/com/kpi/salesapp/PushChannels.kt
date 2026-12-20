@@ -12,7 +12,7 @@ object PushChannels {
     const val OPEN = "sup_open_v2"
     const val CLOSE = "sup_close_v2"
     const val SOS = "sos_v1"
-    const val MISSING = "missing_v1"; const val UPDATE = "update_v1"
+    const val MISSING = "missing_v1"; const val UPDATE = "update_v1"; const val REMIND = "remind_v1"
 
     private var player: android.media.MediaPlayer? = null
 
@@ -74,6 +74,6 @@ object PushChannels {
         missing.vibrationPattern = longArrayOf(0, 500, 200, 500)
         missing.setBypassDnd(true)   // cũng cần vượt DND vì đây là tình huống khẩn
         missing.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-        nm.createNotificationChannel(missing); ch(UPDATE, "Cập nhật ứng dụng", 0)
+        nm.createNotificationChannel(missing); ch(UPDATE, "Cập nhật ứng dụng", 0); val rm = NotificationChannel(REMIND, "Nhắc nhập tồn / kết ca", NotificationManager.IMPORTANCE_HIGH); rm.setSound(null, null); rm.enableVibration(true); rm.setBypassDnd(true); rm.lockscreenVisibility = Notification.VISIBILITY_PUBLIC; nm.createNotificationChannel(rm)
     }
 }
