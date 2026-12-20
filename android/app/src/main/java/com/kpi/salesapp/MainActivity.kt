@@ -296,7 +296,7 @@ class MainActivity : AppCompatActivity() {
         var js = ""
         if (mode == "open" || mode == "close") js += "try{setReportMode('" + mode + "');}catch(e){}"
         if (store.isNotEmpty()) js += "reportStore=" + JSONObject.quote(store) + ";_rsKey='';"
-        js += "switchView('" + safeView + "');"
+        js = "try{openFromNotif('" + safeView + "'," + JSONObject.quote(store) + ",'" + mode.filter { it.isLetter() } + "');}catch(e){}"
         if (::webView.isInitialized && pageLoaded) {
             webView.postDelayed({ webView.evaluateJavascript(js, null) }, 300)
         } else {
