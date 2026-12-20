@@ -112,7 +112,7 @@ private const val SHIM_JS = """
     adminGetRemindCandidates: ['adminGetRemindCandidates', D, function (a) { return { kind: a[0] }; }],     adminGetRemindStatus: ['adminGetRemindStatus', D, function (a) { return {}; }],
     adminGetDevices:    ['adminGetDevices', D, function (a) { return {}; }],
     logBlockedAttempt: ['logBlockedAttempt', D, function (a) { return a[0]; }],
-    adminGetLocLog:     ['adminGetLocLog', D, function (a) { return { date: a[0] }; }],
+    adminGetLocLog:     ['adminGetLocLog', D, function (a) { return { date: a[0] }; }], sendVoice: ['sendVoice', D, function (a) { return { b64: a[0], mime: a[1], dur: a[2], to: a[3] }; }], getVoice: ['getVoice', D, function (a) { return { id: a[0] }; }], checkVoice: ['checkVoice', D, function (a) { return { since: a[0] }; }], voiceAck: ['voiceAck', D, function (a) { return { id: a[0], state: a[1] }; }], getVoiceStatus: ['getVoiceStatus', D, function (a) { return { id: a[0] }; }], getVoiceContacts: ['getVoiceContacts', D, function (a) { return {}; }],
     adminSetSlConfig:   ['adminSetSlConfig', D, function (a) { return { cfg: a[0] }; }],
     adminSyncAll:       ['adminSyncAll', D, function (a) { return { date: a[0], sheet: a[1] }; }],
     getSosMap:          ['getSosMap', V, function (a) { return {}; }],
@@ -503,6 +503,9 @@ class MainActivity : AppCompatActivity() {
         }
         @JavascriptInterface
         fun getAppVersionCode(): Int = appVersionCode().toInt()
+        @JavascriptInterface fun startVoiceRecord(): Boolean = voiceStart()
+        @JavascriptInterface fun stopVoiceRecord() { voiceStop() }
+        @JavascriptInterface fun playVoiceB64(b64: String, mime: String, id: String) { runOnUiThread { VoicePlayer.playB64(this@MainActivity, b64, mime, id) } }
 
         @JavascriptInterface
         fun getAppVersionName(): String = appVersionName()
@@ -618,7 +621,77 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // ID token Google chỉ sống ~1 giờ nên tự làm mới ngầm khi đã cũ
+        // ===== BỘ ĐÀM: GHI ÂM =====
+    private var recorder: android.media.MediaRecorder? = null
+    private var recFile: java.io.File? = null
+    private var recStart = 0L
+    private val micPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    private fun voiceCleanup() {
+        try { recorder?.release() } catch (e: Exception) { }
+        recorder = null
+    }
+
+    @Suppress("DEPRECATION")
+    private fun voiceStart(): Boolean {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            runOnUiThread { micPermLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+            return false
+        }
+        return try {
+            voiceCleanup()
+            VoicePlayer.stop()
+            val f = java.io.File(cacheDir, "ptt_rec.m4a")
+            if (f.exists()) f.delete()
+            val r = if (Build.VERSION.SDK_INT >= 31) android.media.MediaRecorder(this) else android.media.MediaRecorder()
+            r.setAudioSource(android.media.MediaRecorder.AudioSource.MIC)
+            r.setOutputFormat(android.media.MediaRecorder.OutputFormat.MPEG_4)
+            r.setAudioEncoder(android.media.MediaRecorder.AudioEncoder.AAC)
+            r.setAudioChannels(1)
+            r.setAudioSamplingRate(16000)
+            r.setAudioEncodingBitRate(32000)
+            r.setMaxDuration(31000)
+            r.setOutputFile(f.absolutePath)
+            r.prepare()
+            r.start()
+            recorder = r; recFile = f; recStart = System.currentTimeMillis()
+            true
+        } catch (e: Exception) {
+            voiceCleanup()
+            false
+        }
+    }
+
+    private fun voiceStop() {
+        val r = recorder ?: return
+        recorder = null
+        val dur = Math.round((System.currentTimeMillis() - recStart) / 1000.0).toInt()
+        var ok = true
+        try { r.stop() } catch (e: Exception) { ok = false }
+        try { r.release() } catch (e: Exception) { }
+        val f = recFile
+        if (!ok || f == null || !f.exists() || f.length() < 800 || dur < 1) {
+            sendVoiceResult(JSONObject().put("ok", false).put("reason", "too_short"))
+            return
+        }
+        Thread {
+            try {
+                val b64 = android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP)
+                f.delete()
+                sendVoiceResult(JSONObject().put("ok", true).put("b64", b64)
+                    .put("mime", "audio/mp4").put("dur", dur.coerceIn(1, 30)))
+            } catch (e: Exception) {
+                sendVoiceResult(JSONObject().put("ok", false).put("reason", "error"))
+            }
+        }.start()
+    }
+
+    private fun sendVoiceResult(o: JSONObject) {
+        runOnUiThread {
+            val q = JSONObject.quote(o.toString())
+            webView.evaluateJavascript("window.__voiceResult && window.__voiceResult($q);", null)
+        }
+    }
     private suspend fun freshToken(force: Boolean = false): String? {
         val now = System.currentTimeMillis()
         if (!force && idToken.isNotEmpty() && now - tokenTime < 40 * 60 * 1000L) return idToken
