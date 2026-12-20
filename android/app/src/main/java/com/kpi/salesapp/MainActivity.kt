@@ -204,6 +204,15 @@ class MainActivity : AppCompatActivity() {
                 return super.shouldInterceptRequest(view, request)
             }
 
+            override fun onPageFinished(view: WebView?, url: String?) {
+                super.onPageFinished(view, url)
+                pageLoaded = true
+                pendingJs?.let { js ->
+                    pendingJs = null
+                    webView.postDelayed({ webView.evaluateJavascript(js, null) }, 800)
+                }
+            }
+
             override fun shouldOverrideUrlLoading(view: WebView?, request: android.webkit.WebResourceRequest?): Boolean {
                 val url = request?.url ?: return false
                 if (url.host == "appassets.local") return false
@@ -260,11 +269,41 @@ class MainActivity : AppCompatActivity() {
             .replace("<script src=\"https://accounts.google.com/gsi/client\" async defer></script>", "")
             .replaceFirst("<head>", "<head><script>$SHIM_JS</script><script>$deviceInfoJs</script>")
         webView.loadDataWithBaseURL("https://appassets.local/", html, "text/html", "UTF-8", null)
+        handleOpenIntent(intent)
 
         askLocationConsent()
         askBadgePermission()
         requestDndAccessIfNeeded()
     }
+    // ===== MỞ ĐÚNG MÀN HÌNH KHI BẤM THÔNG BÁO =====
+    private var pageLoaded = false
+    private var pendingJs: String? = null
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleOpenIntent(intent)
+    }
+
+    private fun handleOpenIntent(i: Intent?) {
+        if (i == null) return
+        val view = i.getStringExtra("openView") ?: return
+        if (view.isEmpty()) return
+        val store = i.getStringExtra("openStore") ?: ""
+        val mode = i.getStringExtra("openMode") ?: ""
+        i.removeExtra("openView"); i.removeExtra("openStore"); i.removeExtra("openMode")
+        val safeView = view.filter { it.isLetter() }
+        var js = ""
+        if (mode == "open" || mode == "close") js += "try{setReportMode('" + mode + "');}catch(e){}"
+        if (store.isNotEmpty()) js += "reportStore=" + JSONObject.quote(store) + ";_rsKey='';"
+        js += "switchView('" + safeView + "');"
+        if (::webView.isInitialized && pageLoaded) {
+            webView.postDelayed({ webView.evaluateJavascript(js, null) }, 300)
+        } else {
+            pendingJs = js
+        }
+    }
+
     // ===== CẬP NHẬT APP =====
     private var updateDialogShown = false
     private var updateDialog: AlertDialog? = null
