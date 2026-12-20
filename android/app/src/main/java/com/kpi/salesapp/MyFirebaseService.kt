@@ -33,7 +33,20 @@ class MyFirebaseService : FirebaseMessagingService() {
         val body = d["body"] ?: msg.notification?.body ?: ""
 
         PushChannels.ensure(this)
-        if (type == "remind") { RemindAck.send(this, d["rid"] ?: "", "received"); ContextCompat.startForegroundService(this, Intent(this, RemindService::class.java).putExtra("title", title).putExtra("body", body)if (type == "remind") { RemindAck.send(this, d["rid"] ?: "", "received"); ContextCompat.startForegroundService( if (type == "update") { showUpdateNotif(title, body, d["code"]); return }; if (type == "sos") {
+                if (type == "remind") {
+            RemindAck.send(this, d["rid"] ?: "", "received")
+            ContextCompat.startForegroundService(
+                this,
+                Intent(this, RemindService::class.java)
+                    .putExtra("title", title)
+                    .putExtra("body", body)
+                    .putExtra("kind", d["kind"] ?: "open")
+                    .putExtra("rid", d["rid"] ?: "")
+            )
+            return
+        }
+        if (type == "update") { showUpdateNotif(title, body, d["code"]); return }
+        if (type == "sos") {
             requestLocationNow()
             ContextCompat.startForegroundService(
                 this,
