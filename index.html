@@ -208,7 +208,7 @@ details.fold[open] > summary { margin-bottom:8px; }
 <div class="wrap">
   <div class="phone-card">
     <div class="card-header">
-      <div class="hdr-title">📋 Quản Lý KPI Bán Hàng</div>
+      <div class="hdr-title">📋 Quản Lý KPI Bán Hàng<div id="verInfo" style="font-size:.58rem;font-weight:600;text-transform:none;letter-spacing:0;opacity:.95;margin-top:2px"></div></div>
       <div class="hdr-right">
         <div class="hdr-info">
           <span id="adminStatus">Chế độ: Nhân viên</span>
@@ -600,6 +600,8 @@ details.fold[open] > summary { margin-bottom:8px; }
     <button class="btn-submit" onclick="adminSendRemind(false)">🔔 Gửi cho PG đã chọn</button>
     <button class="btn-secondary btn-add-line" style="margin-top:8px;margin-bottom:0" onclick="adminSendRemind(true)">📢 Gửi tất cả PG chưa nhập</button>
     <div id="a_remResult" style="margin-top:8px"></div>
+    <button class="btn-secondary btn-add-line" style="margin-top:8px;margin-bottom:0" onclick="adminLoadRemindStatus()">📊 Xem trạng thái lần nhắc gần nhất</button>
+    <div id="a_remStatus" style="margin-top:8px"></div>
   </div>
 </details>
 
@@ -3714,18 +3716,55 @@ _setToken = function(t) { _origSetToken(t); setTimeout(requestLocationNow, 300);
 setInterval(checkSos, 10000);
 /* ===== NHẮC PG BẰNG ÂM THANH (chỉ cho WEB; app Android nhận qua FCM) ===== */
 var _remPending = '';
+var _remId = '';
+function remAck(state) {
+  if (!_remId || !hasServer()) return;
+  GAS_RUN.withSuccessHandler(function() {}).withFailureHandler(function() {}).remindAck(_remId, state);
+}
 function playRemind(kind) {
   var a = _snd[kind === 'close' ? 'remindClose' : 'remindOpen']; if (!a) return;
   Object.keys(_snd).forEach(function(k) { try { _snd[k].pause(); _snd[k].currentTime = 0; } catch (e) {} });
   try {
     a._real = true; a.muted = false; a.volume = 1; a.currentTime = 0;
     var p = a.play();
-    if (p && p.catch) p.catch(function() { _remPending = kind; });
-  } catch (e) { _remPending = kind; }
+    if (p && p.then) p.then(function() { remAck('rang'); });
+    if (p && p.catch) p.catch(function() { _remPending = kind; remAck('blocked'); showRemindGate(kind); });
+  } catch (e) { _remPending = kind; remAck('blocked'); showRemindGate(kind); }
 }
 ['click', 'touchstart', 'keydown'].forEach(function(ev) {
   document.addEventListener(ev, function() { if (_remPending) { var k = _remPending; _remPending = ''; playRemind(k); } }, { passive: true });
 });
+function showRemindGate(kind) {
+  var title = kind === 'close' ? '⏰ Kết thúc ca làm việc' : '⏰ Yêu cầu nhập Tồn đầu ca';
+  showBlocker(title, '<div style="text-align:center">Bấm nút bên dưới để nghe nhắc nhở.</div>', false, true);
+  var act = document.getElementById('blockerActions');
+  act.style.display = '';
+  act.innerHTML = '';
+  var b = document.createElement('button');
+  b.className = 'btn-confirm';
+  b.textContent = '🔊 Nghe nhắc';
+  b.onclick = function() {
+    var k = _remPending || kind; _remPending = '';
+    hideBlocker(); confirmSaveRestore(); playRemind(k);
+  };
+  act.appendChild(b);
+}
+function showSoundGate() {
+  if (window.AndroidBridge || _sndUnlocked || lsGet('soundGateDone') === todayStr()) return;
+  showBlocker('🔔 Bật âm thanh nhắc nhở', '<div style="text-align:center">Bấm nút bên dưới để web có thể phát tiếng nhắc nhập Tồn đầu / Tồn cuối.</div>', false, false);
+  var act = document.getElementById('blockerActions');
+  act.style.display = '';
+  act.innerHTML = '';
+  var b = document.createElement('button');
+  b.className = 'btn-confirm';
+  b.textContent = '🔊 Bật âm thanh';
+  b.onclick = function() {
+    lsSet('soundGateDone', todayStr());
+    hideBlocker(); confirmSaveRestore(); unlockSounds();
+  };
+  act.appendChild(b);
+}
+window.addEventListener('load', function() { setTimeout(showSoundGate, 1200); });
 function checkRemind() {
   if (window.AndroidBridge || !hasServer()) return;
   if (typeof _tokenValid === 'function' && !_tokenValid()) return;
@@ -3733,6 +3772,7 @@ function checkRemind() {
     .withSuccessHandler(function(r) {
       if (!r || !r.pending) return;
       showToast('🔔 ' + r.title + ' — ' + r.body, 'warn', 12000, 'center');
+      _remId = r.id; remAck('received');
       playRemind(r.kind);
     })
     .withFailureHandler(function() {})
@@ -3845,6 +3885,37 @@ function adminSendRemind(all) {
     .withFailureHandler(adminFail)
     .adminRemind(kind, all ? [] : emails, adminToken);
 }
+function adminLoadRemindStatus() {
+  var box = document.getElementById('a_remStatus');
+  if (!hasServer()) { box.innerHTML = '<div class="hint">(Demo)</div>'; return; }
+  if (!box.innerHTML) box.innerHTML = '<div class="hint">⏳ Đang tải...</div>';
+  GAS_RUN
+    .withSuccessHandler(function(res) {
+      if (!res || !res.ok) { box.innerHTML = '<div class="msg error">' + escHtml((res && res.error) || 'Lỗi') + '</div>'; return; }
+      if (res.none) { box.innerHTML = '<div class="hint">Chưa có lần nhắc nào (hoặc dữ liệu đã quá 6 giờ).</div>'; return; }
+      var s = res.summary;
+      var html = '<div class="hint" style="text-align:left">Lần nhắc <b>' + (res.kind === 'close' ? 'Kết thúc ca' : 'Tồn đầu ca') + '</b> lúc <b>' + fmtClock(res.at) + '</b> (' + agoText(res.now - res.at) + ' trước)<br>'
+        + 'Tổng <b>' + s.total + '</b> PG · 🔔 Đã kêu: <b style="color:#1e7e34">' + s.rang + '</b> · 📩 Đã nhận chưa kêu: <b style="color:#e65100">' + s.waiting + '</b> · ⏳ Chưa nhận: <b style="color:#dc3545">' + s.none + '</b><br>'
+        + '📲 Dùng app: <b>' + s.app + '</b> · 🌐 Dùng web: <b>' + s.web + '</b></div>';
+      html += res.list.map(function(x) {
+        var st, bg = '';
+        if (x.state === 'rang') st = '<span style="color:#1e7e34;font-weight:800">🔔 Đã kêu</span>';
+        else if (x.state === 'blocked') { st = '<span style="color:#e65100;font-weight:800">⚠️ Web bị chặn tiếng, chờ PG bấm "Nghe nhắc"</span>'; bg = ';border-color:#f9a825;background:#fff8e1'; }
+        else if (x.state === 'received') { st = '<span style="color:#e65100;font-weight:800">📩 Đã nhận, chưa kêu</span>'; bg = ';border-color:#f9a825;background:#fff8e1'; }
+        else { st = '<span style="color:#dc3545;font-weight:800">⏳ Chưa nhận</span>'; bg = ';border-color:#dc3545;background:#fdecee'; }
+        var src = (x.src === 'app' ? '📲 App' : '🌐 Web') + (x.guessed ? ' (dự đoán)' : '');
+        return '<div class="cat-row" style="display:block' + bg + '"><div style="font-weight:800;word-break:break-all">' + escHtml(x.email) + '</div>'
+          + '<div style="font-size:.72rem;margin-top:2px">' + st + ' · ' + src + (x.done ? ' · ✅ đã nhập xong' : '') + '</div></div>';
+      }).join('');
+      box.innerHTML = html;
+    })
+    .withFailureHandler(function(err) { box.innerHTML = '<div class="msg error">' + escHtml(err.message) + '</div>'; })
+    .adminGetRemindStatus(adminToken);
+}
+setInterval(function() {
+  var b = document.getElementById('a_remStatus');
+  if (isAdmin && b && b.innerHTML && document.getElementById('adminModal').classList.contains('open')) adminLoadRemindStatus();
+}, 10000);
 function adminLoadSlSheets() {
   if (!hasServer()) return;
   var info = document.getElementById('a_slFile');
@@ -4273,6 +4344,22 @@ function checkAppJustUpdated() {
   showToast('✅ Cập nhật ứng dụng thành công!', 'success', 4000, 'center');
 }
 window.addEventListener('load', function() { setTimeout(checkAppJustUpdated, 1500); });
+var WEB_VERSION = 'bản 20/12/2026 v2';   // mỗi lần sửa web thì đổi dòng này
+function showVersion() {
+  var el = document.getElementById('verInfo'); if (!el) return;
+  var t = '';
+  try {
+    if (window.AndroidBridge && typeof AndroidBridge.getAppVersionCode === 'function') {
+      var code = AndroidBridge.getAppVersionCode();
+      var name = (typeof AndroidBridge.getAppVersionName === 'function') ? AndroidBridge.getAppVersionName() : '';
+      t = '📲 App Android · Bản ' + (name || '?') + ' (mã ' + code + ')';
+    } else {
+      t = '🌐 Web · ' + WEB_VERSION;
+    }
+  } catch (e) {}
+  el.textContent = t;
+}
+window.addEventListener('load', showVersion);
 
 function playAnom() {
   if (window.AndroidBridge && typeof AndroidBridge.playNativeSound === 'function') {
