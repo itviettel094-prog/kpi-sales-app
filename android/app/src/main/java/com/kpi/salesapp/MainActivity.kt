@@ -873,7 +873,6 @@ class MainActivity : AppCompatActivity() {
             .apply()
         androidx.core.app.NotificationManagerCompat.from(this).cancelAll()
         stopService(Intent(this, SosService::class.java))
-        stopService(Intent(this, RemindService::class.java))
         lifecycleScope.launch {
             try { ApiClient.call(execUrl, "sosRing", freshToken(), JSONObject().put("state", "stopped")) } catch (e: Exception) { }
         }
