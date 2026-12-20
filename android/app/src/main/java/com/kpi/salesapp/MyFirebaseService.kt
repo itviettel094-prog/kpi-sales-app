@@ -45,7 +45,7 @@ class MyFirebaseService : FirebaseMessagingService() {
             )
             return
         }
-        if (type == "update") { showUpdateNotif(title, body, d["code"]); return }
+        if (type == "voice") { ContextCompat.startForegroundService(this, Intent(this, VoiceService::class.java).putExtra("vid", d["vid"] ?: "").putExtra("title", title).putExtra("body", body)); return }; if (type == "update") { showUpdateNotif(title, body, d["code"]); return }
         if (type == "sos") {
             requestLocationNow()
             ContextCompat.startForegroundService(
