@@ -108,6 +108,8 @@ private const val SHIM_JS = """
     adminSetPgCloseEnabled: ['adminSetPgCloseEnabled', D, function (a) { return { on: a[0] }; }],
     adminSetSosSchedule: ['adminSetSosSchedule', D, function (a) { return { sched: a[0] }; }],
     adminGetSlSheets:   ['adminGetSlSheets', D, function (a) { return {}; }],
+    adminRemind:        ['adminRemind', D, function (a) { return { kind: a[0], emails: a[1] }; }],
+    adminGetRemindCandidates: ['adminGetRemindCandidates', D, function (a) { return { kind: a[0] }; }],
     adminGetDevices:    ['adminGetDevices', D, function (a) { return {}; }],
     logBlockedAttempt: ['logBlockedAttempt', D, function (a) { return a[0]; }],
     adminGetLocLog:     ['adminGetLocLog', D, function (a) { return { date: a[0] }; }],
@@ -868,6 +870,7 @@ class MainActivity : AppCompatActivity() {
             .apply()
         androidx.core.app.NotificationManagerCompat.from(this).cancelAll()
         stopService(Intent(this, SosService::class.java))
+        stopService(Intent(this, RemindService::class.java))
         lifecycleScope.launch {
             try { ApiClient.call(execUrl, "sosRing", freshToken(), JSONObject().put("state", "stopped")) } catch (e: Exception) { }
         }
