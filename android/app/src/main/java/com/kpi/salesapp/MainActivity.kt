@@ -505,6 +505,9 @@ class MainActivity : AppCompatActivity() {
         fun getAppVersionCode(): Int = appVersionCode().toInt()
 
         @JavascriptInterface
+        fun getAppVersionName(): String = appVersionName()
+
+        @JavascriptInterface
         fun ensureGpsBeforeSos() {
             runOnUiThread { ensureGpsOn() }
         }
