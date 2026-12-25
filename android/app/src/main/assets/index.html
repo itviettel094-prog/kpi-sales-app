@@ -1598,7 +1598,7 @@ function saveSalesEntry_real(loc) {
       btn.disabled = false; btn.textContent = '✅ Xác Nhận Lưu';
       showMsg('s_msg', 'Lỗi: ' + err.message, 'error');
     })
-    .submitSalesBatch({ loc: loc, date: date, store: store, adminToken: adminToken, items: salesCart, khachTiepCan: document.getElementById('s_khach').value });
+    .submitSalesBatch({ loc: loc, date: date, store: store, adminToken: adminToken, verCode: getAppCode(), items: salesCart, khachTiepCan: document.getElementById('s_khach').value });
 }
 /* ===== HỎI LẠI TRƯỚC KHI LƯU (tránh bấm nhầm) ===== */
 function confirmSaveBox(title, bodyHtml, onYes) {
@@ -2171,7 +2171,7 @@ function saveStockEntry_real(loc) {
       stopProgress();
       showBlocker('❌ Lỗi kết nối', escHtml('Lỗi: ' + err.message), false, true);
     })
-    .submitStockBatch({ loc: loc, date: date, store: store, adminToken: adminToken, khachTiepCan: (savedMode === 'close' ? document.getElementById('k_khach').value : ''), items: stockCart.map(function(c){ return { product: c.product, qty: c.qty, mode: c.mode }; }) });
+    .submitStockBatch({ loc: loc, date: date, store: store, adminToken: adminToken, verCode: getAppCode(), khachTiepCan: (savedMode === 'close' ? document.getElementById('k_khach').value : ''), items: stockCart.map(function(c){ return { product: c.product, qty: c.qty, mode: c.mode }; }) });
 }
 /* ===== LỊCH SỬ (gom theo Ngày + Cửa hàng) ===== */
 var _salesRows = [], _stockRows = [];   // toàn bộ dòng (chưa xoá), dùng cho Sửa/Xoá
