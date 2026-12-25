@@ -3979,56 +3979,21 @@ function adminPushSl_OLD() {
     })
     .adminSyncAll(date, sheet, adminToken);
 }
-/* ===== TIẾN TRÌNH ĐỔ DỮ LIỆU SẢN LƯỢNG (từng ngày) ===== */
-var _slProgDays = [], _slProgDetail = [], _slProgIdx = 0;
+/* ===== NHẬT KÝ CHI TIẾT KHI ĐỔ DỮ LIỆU SẢN LƯỢNG (ghi từng cửa hàng, từng dòng — không tự ẩn) ===== */
+var _slLog = [];   // mảng các dòng log (string html), giữ nguyên cho tới khi đóng overlay
 
-function _slProgRender() {
-  var html = '<div class="prog-list">' + _slProgDays.map(function(label, i) {
-    var cls = '', icon = '⬜', sub = '';
-    var d = _slProgDetail[i];
-    if (i < _slProgIdx) {
-      cls = (d && d.fail) ? ' fail' : ' done';
-      icon = (d && d.fail) ? '❌' : '✅';
-      if (d && d.text) sub = '<br><span style="font-weight:600;font-size:.68rem;color:' + (d.fail ? '#dc3545' : '#666') + '">' + escHtml(d.text) + '</span>';
-    } else if (i === _slProgIdx) {
-      cls = ' active'; icon = '<span class="prog-mini"></span>';
-      sub = '<br><span style="font-weight:600;font-size:.68rem;color:#1565c0">Đang gửi dữ liệu lên Google Sheet...</span>';
-    }
-    return '<div class="prog-step' + cls + '"><span class="pi">' + icon + '</span><span>' + escHtml(label) + sub + '</span></div>';
-  }).join('') + '</div>';
-  document.getElementById('blockerBody').innerHTML = html;
-  document.getElementById('blockerBody').style.textAlign = 'left';
+function _slLogPush(line) {
+  _slLog.push(line);
+  var box = document.getElementById('blockerBody');
+  if (!box) return;
+  box.innerHTML = '<div class="prog-list">' + _slLog.join('') + '</div>';
+  box.style.textAlign = 'left';
+  box.scrollTop = box.scrollHeight;   // tự cuộn xuống dòng mới nhất
 }
 
-function _slProgStart(days, sheet) {
-  _slProgDays = days.map(function(d) { return 'Ngày ' + fmtDMY(d); });
-  _slProgDetail = [];
-  _slProgIdx = 0;
-  showBlocker('📤 Đang đổ dữ liệu sang "' + sheet + '"...', '', false, false);
-  document.getElementById('blockerActions').style.display = 'none';
-  _slProgRender();
-}
-
-function _slProgStep(i, fail, text) {
-  _slProgDetail[i] = { fail: !!fail, text: text || '' };
-  _slProgIdx = i + 1;
-  _slProgRender();
-}
-
-function _slProgFinish(okDays, totalDays, sheet) {
-  var allOk = okDays === totalDays;
-  var title = allOk
-    ? '✅ Đã đổ xong ' + totalDays + '/' + totalDays + ' ngày vào "' + sheet + '"!'
-    : '⚠️ Đã xong, nhưng có ' + (totalDays - okDays) + '/' + totalDays + ' ngày bị lỗi';
-  document.getElementById('blockerTitle').textContent = title;
-  document.getElementById('blockerTitle').className = 'blocker-title' + (allOk ? '' : ' err');
-  var act = document.getElementById('blockerActions');
-  act.style.display = '';
-  act.innerHTML = '<button class="btn-confirm" onclick="hideBlocker()">OK, đã hiểu</button>';
-  showToast(
-    allOk ? '✅ Đã đổ xong ' + totalDays + ' ngày sang "' + sheet + '".' : '⚠️ Đổ xong nhưng ' + (totalDays - okDays) + '/' + totalDays + ' ngày lỗi, kiểm tra lại.',
-    allOk ? 'success' : 'error', 6000, 'center'
-  );
+function _slLogStep(icon, color, text) {
+  _slLogPush('<div class="prog-step" style="color:' + color + ';border-color:' + color + ';background:' + color + '11">'
+    + '<span class="pi">' + icon + '</span><span>' + text + '</span></div>');
 }
 
 function adminPushSl() {
@@ -4047,59 +4012,90 @@ function adminPushSl() {
   var btn = document.getElementById('a_slPushBtn');
   btn.disabled = true;
   box.innerHTML = '';
-  var html = '', i = 0, okDays = 0;
+  _slLog = [];
+  showBlocker('📤 Đang đổ dữ liệu sang sheet "' + sheet + '"', '', false, false);
+  document.getElementById('blockerActions').style.display = 'none';
+  _slLogStep('📄', '#1565c0', 'Mục tiêu: sheet "<b>' + escHtml(sheet) + '</b>", từ ' + fmtDMY(from) + ' đến ' + fmtDMY(to) + ' (' + days.length + ' ngày)');
 
-  _slProgStart(days, sheet);
-  showToast('⏳ Bắt đầu đổ ' + days.length + ' ngày sang "' + sheet + '"...', 'info', 3000, 'center');
+  var dayIdx = 0, totalStores = 0, okStores = 0, failStores = 0, failDays = 0;
+  var htmlResult = '';
 
   function finish() {
     btn.disabled = false; btn.textContent = '📤 Lưu & đổ dữ liệu sang sheet đã chọn';
     adminLoadSlSheets();
-    _slProgFinish(okDays, days.length, sheet);
+    var allOk = failStores === 0 && failDays === 0;
+    _slLogStep(allOk ? '🏁' : '⚠️', allOk ? '#1e7e34' : '#dc3545',
+      'HOÀN TẤT: đã ghi thành công <b>' + okStores + '</b> điểm bán'
+      + (failStores ? ', <b style="color:#dc3545">' + failStores + ' điểm bán lỗi</b>' : '')
+      + (failDays ? ', <b style="color:#dc3545">' + failDays + ' ngày không đọc được dữ liệu</b>' : '') + '.');
+    document.getElementById('blockerTitle').textContent = allOk
+      ? '✅ Đã đổ xong toàn bộ dữ liệu!'
+      : '⚠️ Đã xong, nhưng có lỗi — xem chi tiết bên dưới';
+    document.getElementById('blockerTitle').className = 'blocker-title' + (allOk ? '' : ' err');
+    var act = document.getElementById('blockerActions');
+    act.style.display = '';
+    act.innerHTML = '<button class="btn-confirm" onclick="hideBlocker()">Đóng</button>';
+    box.innerHTML = htmlResult || '<div class="hint">Không có dữ liệu nào để đổ.</div>';
   }
 
-  function next() {
-    if (i >= days.length) { finish(); return; }
-    var day = days[i], idx = i; i++;
-    btn.textContent = 'ĐANG ĐỔ ' + i + '/' + days.length + '...';
-    showToast('🔄 Đang đổ ngày ' + fmtDMY(day) + ' (' + i + '/' + days.length + ')...', 'info', 2500, 'center');
+  function nextDay() {
+    if (dayIdx >= days.length) { finish(); return; }
+    var day = days[dayIdx]; dayIdx++;
+    _slLogStep('📅', '#1565c0', 'Đang kiểm tra ngày <b>' + fmtDMY(day) + '</b>...');
 
     GAS_RUN
-      .withSuccessHandler(function(res) {
-        if (!res || !res.ok) {
-          var errTxt = (res && res.error) || 'Lỗi';
-          html += '<div class="cat-row"><b>' + escHtml(fmtDMY(day)) + '</b><span style="color:#888">' + escHtml(errTxt) + '</span></div>';
-          _slProgStep(idx, true, 'Lỗi: ' + errTxt);
-          showToast('❌ Ngày ' + fmtDMY(day) + ': ' + errTxt, 'error', 4000, 'center');
-        } else {
-          var okN = res.list.filter(function(x) { return x.ok; }).length;
-          var hasFail = okN < res.list.length;
-          html += '<div class="cat-row"><b>' + escHtml(fmtDMY(day)) + '</b><span><b style="color:#1e7e34">✅ ' + okN + '/' + res.list.length + ' điểm bán</b></span></div>';
-          res.list.forEach(function(x) {
-            html += x.ok
-              ? '<div class="hint" style="color:#1e7e34;text-align:left;margin:0 0 2px 10px">✅ ' + escHtml(x.store) + ' — dòng ' + x.row + '</div>'
-              : '<div class="hint" style="color:#dc3545;text-align:left;margin:0 0 2px 10px">❌ ' + escHtml(x.store) + ': ' + escHtml(x.error) + '</div>';
-          });
-          _slProgStep(idx, hasFail, 'Đã đổ ' + okN + '/' + res.list.length + ' điểm bán');
-          if (!hasFail) okDays++;
-          showToast(
-            hasFail ? '⚠️ Ngày ' + fmtDMY(day) + ': chỉ ' + okN + '/' + res.list.length + ' điểm bán thành công' : '✅ Ngày ' + fmtDMY(day) + ': đã đổ xong ' + okN + ' điểm bán',
-            hasFail ? 'error' : 'success', 2500, 'center'
-          );
+      .withSuccessHandler(function(statusRes) {
+        if (!statusRes || !statusRes.ok) {
+          failDays++;
+          _slLogStep('❌', '#dc3545', 'Ngày ' + fmtDMY(day) + ': không đọc được danh sách cửa hàng — ' + escHtml((statusRes && statusRes.error) || 'lỗi không rõ'));
+          nextDay();
+          return;
         }
-        box.innerHTML = html;
-        next();
+        var stores = (statusRes.list || []).filter(function(x) { return x.hasSales; }).map(function(x) { return x.store; });
+        if (!stores.length) {
+          _slLogStep('⏭️', '#888', 'Ngày ' + fmtDMY(day) + ': không có cửa hàng nào có dữ liệu bán hàng, bỏ qua.');
+          nextDay();
+          return;
+        }
+        _slLogStep('📦', '#1565c0', 'Ngày ' + fmtDMY(day) + ': có <b>' + stores.length + '</b> cửa hàng cần ghi → bắt đầu ghi từng cửa hàng...');
+        var si = 0;
+        function nextStore() {
+          if (si >= stores.length) { nextDay(); return; }
+          var store = stores[si]; si++;
+          totalStores++;
+          _slLogStep('<span class="prog-mini"></span>', '#1565c0', 'Đang ghi <b>' + escHtml(store) + '</b> (' + fmtDMY(day) + ') vào sheet "' + escHtml(sheet) + '"...');
+          GAS_RUN
+            .withSuccessHandler(function(r) {
+              if (r && r.ok) {
+                okStores++;
+                _slLogStep('✅', '#1e7e34', 'Đã ghi <b>' + escHtml(store) + '</b> (' + fmtDMY(day) + ') → sheet "' + escHtml(sheet) + '", <b>dòng ' + r.row + '</b>');
+                htmlResult += '<div class="cat-row"><span>' + escHtml(fmtDMY(day)) + ' — ' + escHtml(store) + '</span><span><b style="color:#1e7e34">✅ dòng ' + r.row + '</b></span></div>';
+              } else {
+                failStores++;
+                var errTxt = (r && r.error) || 'Lỗi không rõ';
+                _slLogStep('❌', '#dc3545', 'LỖI ghi <b>' + escHtml(store) + '</b> (' + fmtDMY(day) + '): ' + escHtml(errTxt));
+                htmlResult += '<div class="cat-row"><span>' + escHtml(fmtDMY(day)) + ' — ' + escHtml(store) + '</span><span><b style="color:#dc3545">❌ ' + escHtml(errTxt) + '</b></span></div>';
+              }
+              nextStore();
+            })
+            .withFailureHandler(function(err) {
+              failStores++;
+              _slLogStep('❌', '#dc3545', 'LỖI KẾT NỐI khi ghi <b>' + escHtml(store) + '</b> (' + fmtDMY(day) + '): ' + escHtml(err.message));
+              htmlResult += '<div class="cat-row"><span>' + escHtml(fmtDMY(day)) + ' — ' + escHtml(store) + '</span><span><b style="color:#dc3545">❌ Lỗi kết nối</b></span></div>';
+              nextStore();
+            })
+            .adminSyncStore(day, store, adminToken);
+        }
+        nextStore();
       })
       .withFailureHandler(function(err) {
-        html += '<div class="msg error">' + escHtml(fmtDMY(day)) + ': ' + escHtml(err.message) + '</div>';
-        box.innerHTML = html;
-        _slProgStep(idx, true, 'Lỗi kết nối: ' + err.message);
-        showToast('❌ Lỗi kết nối ở ngày ' + fmtDMY(day) + ': ' + err.message, 'error', 4000, 'center');
-        finish();
+        failDays++;
+        _slLogStep('❌', '#dc3545', 'LỖI KẾT NỐI khi kiểm tra ngày ' + fmtDMY(day) + ': ' + escHtml(err.message));
+        nextDay();
       })
-      .adminSyncAll(day, sheet, adminToken);
+      .adminGetSyncStatus(day, adminToken);
   }
-  next();
+  nextDay();
 }
 function closeAdminPanel() { document.getElementById('adminModal').classList.remove('open'); }
 function doAdminLogout() {
