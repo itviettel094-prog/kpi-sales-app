@@ -3979,6 +3979,58 @@ function adminPushSl_OLD() {
     })
     .adminSyncAll(date, sheet, adminToken);
 }
+/* ===== TIẾN TRÌNH ĐỔ DỮ LIỆU SẢN LƯỢNG (từng ngày) ===== */
+var _slProgDays = [], _slProgDetail = [], _slProgIdx = 0;
+
+function _slProgRender() {
+  var html = '<div class="prog-list">' + _slProgDays.map(function(label, i) {
+    var cls = '', icon = '⬜', sub = '';
+    var d = _slProgDetail[i];
+    if (i < _slProgIdx) {
+      cls = (d && d.fail) ? ' fail' : ' done';
+      icon = (d && d.fail) ? '❌' : '✅';
+      if (d && d.text) sub = '<br><span style="font-weight:600;font-size:.68rem;color:' + (d.fail ? '#dc3545' : '#666') + '">' + escHtml(d.text) + '</span>';
+    } else if (i === _slProgIdx) {
+      cls = ' active'; icon = '<span class="prog-mini"></span>';
+      sub = '<br><span style="font-weight:600;font-size:.68rem;color:#1565c0">Đang gửi dữ liệu lên Google Sheet...</span>';
+    }
+    return '<div class="prog-step' + cls + '"><span class="pi">' + icon + '</span><span>' + escHtml(label) + sub + '</span></div>';
+  }).join('') + '</div>';
+  document.getElementById('blockerBody').innerHTML = html;
+  document.getElementById('blockerBody').style.textAlign = 'left';
+}
+
+function _slProgStart(days, sheet) {
+  _slProgDays = days.map(function(d) { return 'Ngày ' + fmtDMY(d); });
+  _slProgDetail = [];
+  _slProgIdx = 0;
+  showBlocker('📤 Đang đổ dữ liệu sang "' + sheet + '"...', '', false, false);
+  document.getElementById('blockerActions').style.display = 'none';
+  _slProgRender();
+}
+
+function _slProgStep(i, fail, text) {
+  _slProgDetail[i] = { fail: !!fail, text: text || '' };
+  _slProgIdx = i + 1;
+  _slProgRender();
+}
+
+function _slProgFinish(okDays, totalDays, sheet) {
+  var allOk = okDays === totalDays;
+  var title = allOk
+    ? '✅ Đã đổ xong ' + totalDays + '/' + totalDays + ' ngày vào "' + sheet + '"!'
+    : '⚠️ Đã xong, nhưng có ' + (totalDays - okDays) + '/' + totalDays + ' ngày bị lỗi';
+  document.getElementById('blockerTitle').textContent = title;
+  document.getElementById('blockerTitle').className = 'blocker-title' + (allOk ? '' : ' err');
+  var act = document.getElementById('blockerActions');
+  act.style.display = '';
+  act.innerHTML = '<button class="btn-confirm" onclick="hideBlocker()">OK, đã hiểu</button>';
+  showToast(
+    allOk ? '✅ Đã đổ xong ' + totalDays + ' ngày sang "' + sheet + '".' : '⚠️ Đổ xong nhưng ' + (totalDays - okDays) + '/' + totalDays + ' ngày lỗi, kiểm tra lại.',
+    allOk ? 'success' : 'error', 6000, 'center'
+  );
+}
+
 function adminPushSl() {
   var sheet = document.getElementById('a_slSheet').value;
   var from = document.getElementById('a_slDate').value;
@@ -3991,30 +4043,49 @@ function adminPushSl() {
   while (d <= to && days.length < 32) { days.push(d); d = addDay(d); }
   if (days.length > 31) { showToast('Tối đa 31 ngày mỗi lần.', 'error'); return; }
   if (!confirm('Đổ dữ liệu ' + days.length + ' ngày (' + fmtDMY(from) + ' → ' + fmtDMY(to) + ') sang sheet "' + sheet + '"?\n(Dòng đã có sẽ bị ghi đè)')) return;
+
   var btn = document.getElementById('a_slPushBtn');
   btn.disabled = true;
   box.innerHTML = '';
-  var html = '', i = 0;
+  var html = '', i = 0, okDays = 0;
+
+  _slProgStart(days, sheet);
+  showToast('⏳ Bắt đầu đổ ' + days.length + ' ngày sang "' + sheet + '"...', 'info', 3000, 'center');
+
   function finish() {
     btn.disabled = false; btn.textContent = '📤 Lưu & đổ dữ liệu sang sheet đã chọn';
     adminLoadSlSheets();
+    _slProgFinish(okDays, days.length, sheet);
   }
+
   function next() {
     if (i >= days.length) { finish(); return; }
-    var day = days[i++];
+    var day = days[i], idx = i; i++;
     btn.textContent = 'ĐANG ĐỔ ' + i + '/' + days.length + '...';
+    showToast('🔄 Đang đổ ngày ' + fmtDMY(day) + ' (' + i + '/' + days.length + ')...', 'info', 2500, 'center');
+
     GAS_RUN
       .withSuccessHandler(function(res) {
         if (!res || !res.ok) {
-          html += '<div class="cat-row"><b>' + escHtml(fmtDMY(day)) + '</b><span style="color:#888">' + escHtml((res && res.error) || 'Lỗi') + '</span></div>';
+          var errTxt = (res && res.error) || 'Lỗi';
+          html += '<div class="cat-row"><b>' + escHtml(fmtDMY(day)) + '</b><span style="color:#888">' + escHtml(errTxt) + '</span></div>';
+          _slProgStep(idx, true, 'Lỗi: ' + errTxt);
+          showToast('❌ Ngày ' + fmtDMY(day) + ': ' + errTxt, 'error', 4000, 'center');
         } else {
           var okN = res.list.filter(function(x) { return x.ok; }).length;
+          var hasFail = okN < res.list.length;
           html += '<div class="cat-row"><b>' + escHtml(fmtDMY(day)) + '</b><span><b style="color:#1e7e34">✅ ' + okN + '/' + res.list.length + ' điểm bán</b></span></div>';
           res.list.forEach(function(x) {
             html += x.ok
               ? '<div class="hint" style="color:#1e7e34;text-align:left;margin:0 0 2px 10px">✅ ' + escHtml(x.store) + ' — dòng ' + x.row + '</div>'
               : '<div class="hint" style="color:#dc3545;text-align:left;margin:0 0 2px 10px">❌ ' + escHtml(x.store) + ': ' + escHtml(x.error) + '</div>';
           });
+          _slProgStep(idx, hasFail, 'Đã đổ ' + okN + '/' + res.list.length + ' điểm bán');
+          if (!hasFail) okDays++;
+          showToast(
+            hasFail ? '⚠️ Ngày ' + fmtDMY(day) + ': chỉ ' + okN + '/' + res.list.length + ' điểm bán thành công' : '✅ Ngày ' + fmtDMY(day) + ': đã đổ xong ' + okN + ' điểm bán',
+            hasFail ? 'error' : 'success', 2500, 'center'
+          );
         }
         box.innerHTML = html;
         next();
@@ -4022,6 +4093,8 @@ function adminPushSl() {
       .withFailureHandler(function(err) {
         html += '<div class="msg error">' + escHtml(fmtDMY(day)) + ': ' + escHtml(err.message) + '</div>';
         box.innerHTML = html;
+        _slProgStep(idx, true, 'Lỗi kết nối: ' + err.message);
+        showToast('❌ Lỗi kết nối ở ngày ' + fmtDMY(day) + ': ' + err.message, 'error', 4000, 'center');
         finish();
       })
       .adminSyncAll(day, sheet, adminToken);
@@ -4037,9 +4110,20 @@ function doAdminLogout() {
   showToast('Đã thoát chế độ admin.', 'info');
 }
 function catRow(type, name, i) {
-  return '<div class="cat-row"><span>' + escHtml(name) + '</span><span>'
-    + (type === 'store' ? '<button class="edit-link" onclick="adminEditStoreInfo(' + i + ')">PG</button> ' : '') + '<button class="edit-link" onclick="adminRenameCat(\'' + type + '\',' + i + ')">Sửa tên</button>'
-    + '<button class="del-link" onclick="adminDeleteCat(\'' + type + '\',' + i + ')">Xoá</button></span></div>';
+  var addrLine = '';
+  if (type === 'store') {
+    var info = storeInfo[name] || {};
+    addrLine = '<div style="font-size:.66rem;color:#666;font-weight:600;margin-top:2px">📍 '
+      + (info.addr ? escHtml(info.addr) : '<span style="color:#dc3545">Chưa có địa chỉ — bấm "Địa chỉ/PG" để nhập</span>')
+      + '</div>';
+  }
+  return '<div class="cat-row" style="display:block">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px">'
+    + '<span>' + escHtml(name) + '</span><span>'
+    + (type === 'store' ? '<button class="edit-link" onclick="adminEditStoreInfo(' + i + ')">📍 Địa chỉ/PG</button> ' : '')
+    + '<button class="edit-link" onclick="adminRenameCat(\'' + type + '\',' + i + ')">Sửa tên</button>'
+    + '<button class="del-link" onclick="adminDeleteCat(\'' + type + '\',' + i + ')">Xoá</button></span></div>'
+    + addrLine + '</div>';
 }
 function renderAdminLists() {
   document.getElementById('a_storeList').innerHTML = storesList.length
@@ -4122,10 +4206,27 @@ function adminAddCat(type) {
   if (!nn) return;
   var list = catList(type);
   if (list.some(function(x){ return x.toUpperCase() === nn.toUpperCase(); })) { showToast('Tên đã tồn tại.', 'error'); return; }
-  if (!hasServer()) { list.push(nn); afterCatalogChange(); return; }
+
+  function openAddrAfter() {
+    if (type !== 'store') return;
+    var idx = storesList.indexOf(nn);
+    if (idx === -1) return;
+    setTimeout(function() { adminEditStoreInfo(idx); }, 300);
+  }
+
+  if (!hasServer()) {
+    list.push(nn); afterCatalogChange();
+    showToast(type === 'store' ? 'Đã thêm cửa hàng. Vui lòng nhập Địa chỉ / PG / Sup / Khu vực.' : 'Đã thêm.', 'success', 4000);
+    openAddrAfter();
+    return;
+  }
   GAS_RUN
     .withSuccessHandler(function(res) {
-      if (res && res.indexOf('OK') === 0) { list.push(nn); afterCatalogChange(); showToast('Đã thêm.', 'success'); }
+      if (res && res.indexOf('OK') === 0) {
+        list.push(nn); afterCatalogChange();
+        showToast(type === 'store' ? 'Đã thêm cửa hàng. Vui lòng nhập Địa chỉ / PG / Sup / Khu vực.' : 'Đã thêm.', 'success', 4000);
+        openAddrAfter();
+      }
       else showToast((res && res.split('|')[1]) || 'Lỗi thêm mới', 'error');
     })
     .withFailureHandler(adminFail)[type === 'store' ? 'addNewStore' : 'addNewProduct'](nn);
