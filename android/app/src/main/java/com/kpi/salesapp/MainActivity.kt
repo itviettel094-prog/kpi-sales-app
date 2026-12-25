@@ -60,7 +60,7 @@ private const val SHIM_JS = """
     });
   }
   var D = 'direct', V = 'data';
-  var API = {
+  var API = { getAppUpdate: ['getAppUpdate', D, function (a) { return {}; }],
     getInitData:        ['getInitData', V, function (a) { return { date: a[0] }; }],
     getSalesUsed:       ['getSalesUsed', V, function (a) { return { date: a[0] }; }],
     getStockBundle:     ['getStockBundle', V, function (a) { return { date: a[0] }; }],
@@ -329,7 +329,7 @@ class MainActivity : AppCompatActivity() {
     private fun checkAppUpdate() {
         // Đã tải xong từ trước nhưng đang chờ người dùng cấp quyền "cài app lạ" -> cài tiếp
         pendingApk?.let { if (canInstallApk()) { pendingApk = null; installApk(it); return } }
-        if (updateDialogShown || updateDialog?.isShowing == true) return
+        if (updateDialogShown || updateDialog?.isShowing == true || progressJob?.isActive == true) return
         lifecycleScope.launch {
             try {
                 val r = ApiClient.call(execUrl, "getAppUpdate", freshToken(), JSONObject())
@@ -339,7 +339,7 @@ class MainActivity : AppCompatActivity() {
                 val url = r.optString("url")
                 if (url.isEmpty() || latest <= cur) return@launch
                 val force = r.optLong("minCode") > cur
-                if (!force) updateDialogShown = true
+                // nhac lai moi lan mo app
                 val notes = r.optString("notes")
                 val b = AlertDialog.Builder(this@MainActivity)
                     .setTitle(if (force) "⚠️ BẮT BUỘC CẬP NHẬT" else "Có phiên bản mới " + r.optString("latestName"))
