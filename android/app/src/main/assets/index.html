@@ -4439,6 +4439,23 @@ function checkAppJustUpdated() {
   lsSet('appCodeSeen', code);
   playUpdated();
   showToast('✅ Cập nhật ứng dụng thành công!', 'success', 4000, 'center');
+  if (!hasServer()) return;
+  GAS_RUN
+    .withSuccessHandler(function(res) {
+      var notes = (res && res.notes) ? String(res.notes).trim() : '';
+      var name = (res && res.latestName) ? res.latestName : '';
+      var html = '<div style="text-align:left">'
+        + (name ? '<div class="rowline">📦 Phiên bản: <b>' + escHtml(name) + '</b> (mã ' + escHtml(code) + ')</div>' : '')
+        + (notes
+            ? '<div class="rowline" style="white-space:pre-wrap">' + escHtml(notes) + '</div>'
+            : '<div class="rowline">Không có ghi chú cập nhật cho bản này.</div>')
+        + '</div>';
+      showBlocker('🎉 Đã cập nhật thành công!', html, false, false);
+      document.getElementById('blockerActions').style.display = '';
+      document.getElementById('blockerActions').innerHTML = '<button class="btn-confirm" onclick="hideBlocker()">OK, đã xem</button>';
+    })
+    .withFailureHandler(function() {})
+    .getAppUpdate();
 }
 window.addEventListener('load', function() { setTimeout(checkAppJustUpdated, 1500); });
 var WEB_VERSION = 'bản 20/12/2026 v3 bộ đàm';   // mỗi lần sửa web thì đổi dòng này
