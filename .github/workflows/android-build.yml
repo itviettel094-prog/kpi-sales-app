@@ -3,7 +3,12 @@ name: Build Android APK
 on:
   push:
     branches: [ "main" ]
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      release_notes:
+        description: 'Nội dung cập nhật (hiện cho người dùng khi mở app)'
+        required: false
+        default: ''
 
 permissions:
   contents: write
@@ -28,7 +33,21 @@ jobs:
 
       - name: Build debug APK
         working-directory: android
-        run: 'gradle assembleDebug --no-daemon && echo "{\"code\": $GITHUB_RUN_NUMBER, \"name\": \"1.$GITHUB_RUN_NUMBER\", \"url\": \"https://github.com/$GITHUB_REPOSITORY/releases/download/latest/app-debug.apk\", \"notes\": \"Bản build số $GITHUB_RUN_NUMBER\"}" > version.json'
+        env:
+          RELEASE_NOTES: ${{ github.event.inputs.release_notes || format('Bản build số {0}', github.run_number) }}
+        run: |
+          gradle assembleDebug --no-daemon
+          python3 -c "
+          import json, os
+          data = {
+            'code': int(os.environ['GITHUB_RUN_NUMBER']),
+            'name': '1.' + os.environ['GITHUB_RUN_NUMBER'],
+            'url': 'https://github.com/' + os.environ['GITHUB_REPOSITORY'] + '/releases/download/latest/app-debug.apk',
+            'notes': os.environ['RELEASE_NOTES']
+          }
+          with open('version.json', 'w', encoding='utf-8') as f:
+            json.dump(data, f, ensure_ascii=False)
+          "
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
