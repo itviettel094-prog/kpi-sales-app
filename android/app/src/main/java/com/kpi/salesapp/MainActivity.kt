@@ -113,6 +113,7 @@ private const val SHIM_JS = """
     adminGetDevices:    ['adminGetDevices', D, function (a) { return {}; }],
     logBlockedAttempt: ['logBlockedAttempt', D, function (a) { return a[0]; }],
     adminGetLocLog:     ['adminGetLocLog', D, function (a) { return { date: a[0] }; }], sendVoice: ['sendVoice', D, function (a) { return { b64: a[0], mime: a[1], dur: a[2], to: a[3] }; }], getVoice: ['getVoice', D, function (a) { return { id: a[0] }; }], checkVoice: ['checkVoice', D, function (a) { return { since: a[0] }; }], voiceAck: ['voiceAck', D, function (a) { return { id: a[0], state: a[1] }; }], getVoiceStatus: ['getVoiceStatus', D, function (a) { return { id: a[0] }; }], getVoiceContacts: ['getVoiceContacts', D, function (a) { return {}; }],
+    adminSetPttEnabled: ['adminSetPttEnabled', D, function (a) { return { on: a[0] }; }],
     adminSetSlConfig:   ['adminSetSlConfig', D, function (a) { return { cfg: a[0] }; }],
     adminSyncAll:       ['adminSyncAll', D, function (a) { return { date: a[0], sheet: a[1] }; }],
     getSosMap:          ['getSosMap', V, function (a) { return {}; }],
