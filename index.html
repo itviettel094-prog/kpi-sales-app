@@ -4449,6 +4449,7 @@ function checkAppJustUpdated() {
         + (notes
             ? '<div class="rowline" style="white-space:pre-wrap">' + escHtml(notes) + '</div>'
             : '<div class="rowline">Không có ghi chú cập nhật cho bản này.</div>')
+        + '<div class="rowline">👤 Người thực hiện viết bản cập nhật: <b>Đặng Minh Ngọc</b></div>'
         + '</div>';
       showBlocker('🎉 Đã cập nhật thành công!', html, false, false);
       document.getElementById('blockerActions').style.display = '';
@@ -4458,7 +4459,36 @@ function checkAppJustUpdated() {
     .getAppUpdate();
 }
 window.addEventListener('load', function() { setTimeout(checkAppJustUpdated, 1500); });
-var WEB_VERSION = 'bản 20/12/2026 v3 bộ đàm';   // mỗi lần sửa web thì đổi dòng này
+var WEB_VERSION = 'bản 26/12/2026 v4';   // mỗi lần sửa web thì đổi dòng này
+var WEB_NOTES = [                        // và ghi nội dung cập nhật ở đây
+  '🔔 Web đã hiện thông báo nội dung cập nhật.',
+  '🎙️ Thêm bộ đàm.'
+];
+
+function checkWebJustUpdated() {
+  if (window.AndroidBridge) return;                  // app Android đã có thông báo riêng
+  if (lsGet('webVerSeen') === WEB_VERSION) return;   // đã xem bản này rồi
+
+  // Đang có hộp thoại khác (đăng nhập, bật âm thanh...) thì chờ, tránh đè lên nhau
+  var busy = ['blocker', 'loginModal'].some(function(id) {
+    return document.getElementById(id).classList.contains('open');
+  });
+  if (busy) { setTimeout(checkWebJustUpdated, 1000); return; }
+
+  var html = '<div class="rowline">📦 Phiên bản: <b>' + escHtml(WEB_VERSION) + '</b></div>'
+    + '<div class="rowline" style="white-space:pre-wrap">' + escHtml(WEB_NOTES.join('\n')) + '</div>'
+    + '<div class="rowline">👤 Người thực hiện viết bản cập nhật: <b>Đặng Minh Ngọc</b></div>';
+  showBlocker('🎉 Web vừa được cập nhật!', html, false, false);
+
+  var act = document.getElementById('blockerActions');
+  act.innerHTML = '<button class="btn-confirm">OK, đã xem</button>';
+  act.firstChild.onclick = function() {
+    lsSet('webVerSeen', WEB_VERSION);
+    hideBlocker();
+    confirmSaveRestore();   // trả lại nút mặc định cho các thông báo khác
+  };
+}
+window.addEventListener('load', function() { setTimeout(checkWebJustUpdated, 2000); });
 function showVersion() {
   var el = document.getElementById('verInfo'); if (!el) return;
   var t = '';
