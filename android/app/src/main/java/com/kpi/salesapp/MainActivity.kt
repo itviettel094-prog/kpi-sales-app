@@ -512,6 +512,9 @@ class MainActivity : AppCompatActivity() {
         fun getAppVersionName(): String = appVersionName()
 
         @JavascriptInterface
+        fun getIdToken(): String = kotlinx.coroutines.runBlocking { freshToken() ?: "" }
+
+        @JavascriptInterface
         fun ensureGpsBeforeSos() {
             runOnUiThread { ensureGpsOn() }
         }
