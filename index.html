@@ -547,7 +547,7 @@ details.fold[open] > summary { margin-bottom:8px; }
   <div class="sch-box">
     <div class="hint" id="a_slFile" style="text-align:left;margin:0 0 6px"></div>
     <button class="btn-secondary btn-add-line" onclick="adminLoadSlSheets()">🔄 Tải danh sách sheet</button>
-    <div class="input-group"><label class="input-label">Sheet đổ dữ liệu</label><select id="a_slSheet"></select></div>
+    <div class="input-group"><label class="input-label">Sheet đổ dữ liệu</label><select id="a_slSheet" onchange="adminSaveSlConfig()"></select></div>
     <div class="input-group" style="margin-top:6px"><label class="input-label">Dòng bắt đầu dữ liệu</label><input type="number" id="a_slStart" min="2" max="1000"></div>
     <label class="sw" style="margin-top:8px"><input type="checkbox" id="a_slOverwrite"> <span>Ghi đè dữ liệu (không cộng dồn)</span></label>
     <button class="btn-secondary btn-add-line" onclick="adminSaveSlConfig()">💾 Lưu nơi đổ dữ liệu</button>
@@ -3237,8 +3237,8 @@ function adminCheckSync() {
       if (!res.list.length) { box.innerHTML = '<div class="hint">Ngày này chưa có dữ liệu bán hàng.</div>'; return; }
       box.innerHTML = res.list.map(function(x) {
         var st = x.synced
-          ? '<span style="color:#1e7e34;font-weight:800">✅ Đã đồng bộ, dòng ' + x.row + '</span> <a href="' + escHtml(x.url) + '" target="_blank" rel="noopener">🔗 Mở dòng</a>'
-          : '<span style="color:#dc3545;font-weight:800">❌ Chưa đồng bộ</span> <button class="edit-link" data-st="' + escHtml(x.store) + '" onclick="adminSyncOne(this)">Đồng bộ</button>'
+          ? '<span style="color:#1e7e34;font-weight:800">✅ Đã đồng bộ, dòng ' + x.row + ' (' + escHtml(x.sheet) + ')</span> <a href="' + escHtml(x.url) + '" target="_blank" rel="noopener">🔗 Mở dòng</a>'
+          : '<span style="color:#dc3545;font-weight:800">❌ Chưa đồng bộ</span>' + (x.hasSales ? ' <button class="edit-link" data-st="' + escHtml(x.store) + '" onclick="adminSyncOne(this)">Đồng bộ</button>' : '')
             + (x.error ? '<br><span style="color:#dc3545">' + escHtml(x.error) + '</span>' : '');
         return '<div class="cat-row" style="display:block"><div style="font-weight:800">' + escHtml(x.store) + ' <button class="del-link" data-st="' + escHtml(x.store) + '" onclick="adminDeleteSyncOne(this)">Xoá</button></div>'
           + '<div style="font-size:.68rem;color:#666">' + escHtml(x.items.join(' | ')) + '</div>'
