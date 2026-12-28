@@ -4969,5 +4969,70 @@ function adminDeleteSyncOne(el) {
   }).withFailureHandler(adminFail).adminDeleteSync(d, st, adminToken);
 }
 </script>
+<style>
+  #adminModal .modal { max-width:720px; }
+  #a_syncList table { min-width:520px; }
+  #a_syncList th, #a_syncList td { vertical-align:middle; }
+  #a_syncList td.trai { text-align:left; }
+</style>
+<script>
+function adminCheckSync() {
+  var box = document.getElementById('a_syncList');
+  var from = document.getElementById('a_syncDate').value || todayStr();
+  var to = document.getElementById('a_syncDateTo').value || from;
+  document.getElementById('a_syncDate').value = from;
+  if (to < from) { showToast('"Đến ngày" phải bằng hoặc sau "Từ ngày".', 'error'); return; }
+  var days = [], d = from;
+  while (d <= to && days.length <= 31) { days.push(d); d = addDay(d); }
+  if (days.length > 31) { showToast('Tối đa 31 ngày mỗi lần.', 'error'); return; }
+  if (!hasServer()) return;
+
+  var run = ++_syncRun, i = 0, rows = '', errors = '', ok = 0, miss = 0;
+
+  function show(done) {
+    box.innerHTML = '<div class="hint">' + (done ? '' : '⏳ Đang kiểm tra ' + (i + 1) + '/' + days.length + ' ngày... ')
+      + '✅ Đã đồng bộ: <b>' + ok + '</b> · ❌ Chưa: <b>' + miss + '</b></div>' + errors
+      + (rows
+        ? '<div class="table-wrap" style="margin-bottom:8px"><table><thead><tr><th>Ngày</th><th>Cửa hàng</th><th>Số liệu</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>' + rows + '</tbody></table></div>'
+        : (done && !errors ? '<div class="hint">Không có dữ liệu trong khoảng ngày này.</div>' : ''));
+  }
+
+  function rowHtml(x, day) {
+    if (x.synced) ok++; else miss++;
+    var attr = ' data-st="' + escHtml(x.store) + '" data-day="' + day + '"';
+    var st = x.synced
+      ? '<b style="color:#1e7e34">✅ Đã đồng bộ</b><br><a href="' + escHtml(x.url) + '" target="_blank" rel="noopener">' + escHtml(x.sheet) + ', dòng ' + x.row + '</a>'
+      : '<b style="color:#dc3545">❌ Chưa đồng bộ</b>' + (x.error ? '<br><span style="color:#dc3545">' + escHtml(x.error) + '</span>' : '');
+    var act = (!x.synced && x.hasSales ? '<button class="edit-link"' + attr + ' onclick="adminSyncOne(this)">Đồng bộ</button><br>' : '')
+      + '<button class="del-link"' + attr + ' onclick="adminDeleteSyncOne(this)">Xoá</button>';
+    return '<tr><td style="white-space:nowrap">' + fmtDMY(day) + '</td>'
+      + '<td class="trai"><b>' + escHtml(x.store) + '</b></td>'
+      + '<td class="trai">' + x.items.map(escHtml).join('<br>') + '</td>'
+      + '<td>' + st + '</td><td>' + act + '</td></tr>';
+  }
+
+  function next() {
+    if (run !== _syncRun) return;
+    if (i >= days.length) { show(true); return; }
+    show(false);
+    var day = days[i];
+    function fail(msg) { errors += '<div class="msg error">' + fmtDMY(day) + ': ' + escHtml(msg) + '</div>'; }
+    GAS_RUN
+      .withSuccessHandler(function (res) {
+        if (run !== _syncRun) return;
+        if (!res || !res.ok) fail((res && res.error) || 'Lỗi');
+        else res.list.forEach(function (x) { rows += rowHtml(x, day); });
+        i++; next();
+      })
+      .withFailureHandler(function (err) {
+        if (run !== _syncRun) return;
+        fail(err.message);
+        i++; next();
+      })
+      .adminGetSyncStatus(day, adminToken);
+  }
+  next();
+}
+</script>
 </body>
 </html>
