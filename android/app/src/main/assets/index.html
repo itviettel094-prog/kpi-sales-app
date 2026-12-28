@@ -553,7 +553,7 @@ details.fold[open] > summary { margin-bottom:8px; }
     <button class="btn-secondary btn-add-line" onclick="adminSaveSlConfig()">💾 Lưu nơi đổ dữ liệu</button>
     <div class="input-group" style="margin-top:6px"><label class="input-label">Ngày cần đổ dữ liệu</label><input type="date" id="a_slDate"></div>
     <div class="input-group" style="margin-top:6px"><label class="input-label">Đến ngày (để trống = chỉ 1 ngày)</label><input type="date" id="a_slDateTo"></div>
-    <button class="btn-submit" style="margin-top:8px" id="a_slPushBtn" onclick="adminPushSl()">📤 Lưu &amp; đổ dữ liệu sang sheet đã chọn</button>
+    <button class="btn-submit" style="margin-top:8px" id="a_slPushBtn" onclick="luuRoiDo()">📤 Lưu &amp; đổ dữ liệu sang sheet đã chọn</button>
     <div id="a_slResult" style="margin-top:8px"></div>
   </div>
 </details>
@@ -4161,7 +4161,7 @@ function adminPushSl() {
   }
   nextDay();
 }
-function closeAdminPanel() { document.getElementById('adminModal').classList.remove('open'); }
+function luuRoiDo() { var sheet = document.getElementById('a_slSheet').value; if (!sheet) { showToast('Hãy chọn sheet trước.', 'error'); return; } showToast('Đang lưu ' + sheet + '...', 'info'); GAS_RUN.withSuccessHandler(function(res) { if (!res || !res.ok) { adminFail((res && res.error) || 'Lỗi'); return; } adminPushSl(); }).withFailureHandler(adminFail).adminSetSlConfig({ sheet: sheet, startRow: document.getElementById('a_slStart').value, overwrite: document.getElementById('a_slOverwrite').checked }, adminToken); } function closeAdminPanel() { document.getElementById('adminModal').classList.remove('open'); }
 function doAdminLogout() {
   var t = adminToken;
   if (hasServer() && t) GAS_RUN.adminLogout(t);
