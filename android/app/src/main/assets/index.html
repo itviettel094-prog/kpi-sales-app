@@ -5034,5 +5034,103 @@ function adminCheckSync() {
   next();
 }
 </script>
+<script>
+function callSyncAuto(day, store, cb) {
+  GAS_RUN.withSuccessHandler(cb)
+    .withFailureHandler(function (e) { cb({ ok: false, error: e.message }); })
+    .adminSyncStoreAuto(day, store, adminToken);
+}
+function adminSyncOne(el) {
+  var st = el.getAttribute('data-st'), d = el.getAttribute('data-day');
+  if (!confirm('Đồng bộ "' + st + '" ngày ' + fmtDMY(d) + ' vào sheet tuần chứa ngày này?')) return;
+  el.disabled = true;
+  callSyncAuto(d, st, function (r) {
+    if (r && r.ok) { showToast('Đã vào ' + r.sheet + ', dòng ' + r.row, 'success', 5000); adminCheckSync(); }
+    else { el.disabled = false; showToast((r && r.error) || 'Lỗi', 'error', 6000); }
+  });
+}
+(function () {
+  var b = document.createElement('button');
+  b.className = 'btn-secondary btn-add-line';
+  b.textContent = '📤 Đồng bộ tất cả dòng chưa đồng bộ';
+  var box = document.getElementById('a_syncList');
+  box.parentNode.insertBefore(b, box);
+  b.onclick = function () {
+    var list = Array.prototype.map.call(box.querySelectorAll('button.edit-link'), function (x) {
+      return { d: x.getAttribute('data-day'), st: x.getAttribute('data-st') };
+    });
+    if (!list.length) { showToast('Không có dòng nào cần đồng bộ. Hãy bấm Kiểm tra trước.', 'info'); return; }
+    if (!confirm('Đồng bộ ' + list.length + ' dòng, mỗi ngày vào đúng sheet tuần của nó?')) return;
+    var i = 0, ok = 0, errs = [];
+    b.disabled = true;
+    (function next() {
+      if (i >= list.length) {
+        b.disabled = false;
+        b.textContent = '📤 Đồng bộ tất cả dòng chưa đồng bộ';
+        alert('Đã đồng bộ ' + ok + '/' + list.length + (errs.length ? '\n\nLỗi:\n' + errs.join('\n') : ''));
+        adminCheckSync();
+        return;
+      }
+      var x = list[i++];
+      b.textContent = '⏳ Đang đồng bộ ' + i + '/' + list.length;
+      callSyncAuto(x.d, x.st, function (r) {
+        if (r && r.ok) ok++;
+        else errs.push(fmtDMY(x.d) + ' - ' + x.st + ': ' + ((r && r.error) || 'Lỗi'));
+        next();
+      });
+    })();
+  };
+})();
+</script>
+<script>
+(function () {
+  var box = document.getElementById('a_syncList');
+  var b = document.createElement('button');
+  var label = '🔁 Đồng bộ dòng còn lại vào sheet đang chọn';
+  b.className = 'btn-secondary btn-add-line';
+  b.textContent = label;
+  box.parentNode.insertBefore(b, box);
+  b.onclick = function () {
+    var sheet = document.getElementById('a_slSheet').value;
+    if (!sheet) { showToast('Hãy chọn sheet ở mục Nơi đổ dữ liệu.', 'error'); return; }
+    var list = Array.prototype.map.call(box.querySelectorAll('button.edit-link'), function (x) {
+      return { d: x.getAttribute('data-day'), st: x.getAttribute('data-st') };
+    });
+    if (!list.length) { showToast('Không còn dòng nào cần đồng bộ.', 'info'); return; }
+    var names = list.map(function (x) { return fmtDMY(x.d) + ' - ' + x.st; }).join('\n');
+    if (!confirm('Đưa ' + list.length + ' dòng sau vào sheet "' + sheet + '"?\n\n' + names)) return;
+    var i = 0, ok = 0, errs = [];
+    function done() {
+      b.disabled = false;
+      b.textContent = label;
+      alert('Đã đồng bộ ' + ok + '/' + list.length + (errs.length ? '\n\nLỗi:\n' + errs.join('\n') : ''));
+      adminCheckSync();
+    }
+    function next() {
+      if (i >= list.length) { done(); return; }
+      var x = list[i++];
+      b.textContent = '⏳ Đang đồng bộ ' + i + '/' + list.length;
+      function result(r) {
+        if (r && r.ok) ok++;
+        else errs.push(fmtDMY(x.d) + ' - ' + x.st + ': ' + ((r && r.error) || 'Lỗi'));
+        next();
+      }
+      GAS_RUN.withSuccessHandler(result)
+        .withFailureHandler(function (e) { result({ error: e.message }); })
+        .adminSyncStore(x.d, x.st, adminToken);
+    }
+    b.disabled = true;
+    GAS_RUN.withSuccessHandler(function (r) {
+      if (r && r.ok) next();
+      else { b.disabled = false; adminFail((r && r.error) || 'Lỗi'); }
+    }).withFailureHandler(function (e) { b.disabled = false; adminFail(e); })
+      .adminSetSlConfig({
+        sheet: sheet,
+        startRow: document.getElementById('a_slStart').value,
+        overwrite: document.getElementById('a_slOverwrite').checked
+      }, adminToken);
+  };
+})();
+</script>
 </body>
 </html>
