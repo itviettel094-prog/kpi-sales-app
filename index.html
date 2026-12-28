@@ -4870,5 +4870,104 @@ var _roleUiBeforePtt = updateRoleUi;
 updateRoleUi = function () { _roleUiBeforePtt(); pttApply(); };
 pttApply();
 </script>
+<script>
+(function () {
+  var from = document.getElementById('a_syncDate');
+  var g1 = from.parentNode, row = g1.parentNode;
+  var g2 = document.createElement('div');
+  g2.className = 'input-group';
+  g2.innerHTML = '<label class="input-label">Đến ngày</label><input type="date" id="a_syncDateTo">';
+  g1.insertAdjacentHTML('afterbegin', '<label class="input-label">Từ ngày</label>');
+  row.insertBefore(g2, g1.nextSibling);
+  g2.nextElementSibling.style.gridColumn = '1 / -1';
+})();
+
+var _syncRun = 0;
+
+function adminCheckSync() {
+  var box = document.getElementById('a_syncList');
+  var from = document.getElementById('a_syncDate').value || todayStr();
+  var to = document.getElementById('a_syncDateTo').value || from;
+  document.getElementById('a_syncDate').value = from;
+  if (to < from) { showToast('"Đến ngày" phải bằng hoặc sau "Từ ngày".', 'error'); return; }
+  var days = [], d = from;
+  while (d <= to && days.length <= 31) { days.push(d); d = addDay(d); }
+  if (days.length > 31) { showToast('Tối đa 31 ngày mỗi lần.', 'error'); return; }
+  if (!hasServer()) return;
+
+  var run = ++_syncRun, i = 0, html = '', ok = 0, miss = 0;
+  function show(done) {
+    box.innerHTML = '<div class="hint">' + (done ? '' : '⏳ Đang kiểm tra ' + (i + 1) + '/' + days.length + ' ngày... ')
+      + '✅ Đã đồng bộ: <b>' + ok + '</b> · ❌ Chưa: <b>' + miss + '</b></div>'
+      + (html || (done ? '<div class="hint">Không có dữ liệu trong khoảng ngày này.</div>' : ''));
+  }
+  function next() {
+    if (run !== _syncRun) return;
+    if (i >= days.length) { show(true); return; }
+    show(false);
+    var day = days[i];
+    GAS_RUN
+      .withSuccessHandler(function (res) {
+        if (run !== _syncRun) return;
+        if (!res || !res.ok) {
+          html += '<div class="msg error">' + fmtDMY(day) + ': ' + escHtml((res && res.error) || 'Lỗi') + '</div>';
+        } else if (res.list.length) {
+          html += '<div class="grp-sec">📅 ' + fmtDMY(day) + '</div>' + res.list.map(function (x) {
+            if (x.synced) ok++; else miss++;
+            var attr = ' data-st="' + escHtml(x.store) + '" data-day="' + day + '"';
+            var st = x.synced
+              ? '<span style="color:#1e7e34;font-weight:800">✅ Đã đồng bộ, dòng ' + x.row + ' (' + escHtml(x.sheet) + ')</span> <a href="' + escHtml(x.url) + '" target="_blank" rel="noopener">🔗 Mở dòng</a>'
+              : '<span style="color:#dc3545;font-weight:800">❌ Chưa đồng bộ</span>'
+                + (x.hasSales ? ' <button class="edit-link"' + attr + ' onclick="adminSyncOne(this)">Đồng bộ</button>' : '')
+                + (x.error ? '<br><span style="color:#dc3545">' + escHtml(x.error) + '</span>' : '');
+            return '<div class="cat-row" style="display:block"><div style="font-weight:800">' + escHtml(x.store)
+              + ' <button class="del-link"' + attr + ' onclick="adminDeleteSyncOne(this)">Xoá</button></div>'
+              + '<div style="font-size:.68rem;color:#666">' + escHtml(x.items.join(' | ')) + '</div>'
+              + '<div style="font-size:.72rem;margin-top:2px">' + st + '</div></div>';
+          }).join('');
+        }
+        i++; next();
+      })
+      .withFailureHandler(function (err) {
+        if (run !== _syncRun) return;
+        html += '<div class="msg error">' + fmtDMY(day) + ': ' + escHtml(err.message) + '</div>';
+        i++; next();
+      })
+      .adminGetSyncStatus(day, adminToken);
+  }
+  next();
+}
+
+function adminSyncOne(el) {
+  var st = el.getAttribute('data-st'), d = el.getAttribute('data-day');
+  var sheet = document.getElementById('a_slSheet').value;
+  if (!sheet) { showToast('Hãy chọn sheet trước.', 'error'); return; }
+  if (!confirm('Đồng bộ "' + st + '" ngày ' + fmtDMY(d) + ' sang sheet "' + sheet + '"?')) return;
+  GAS_RUN.withSuccessHandler(function (r) {
+    if (!r || !r.ok) { adminFail((r && r.error) || 'Lỗi'); return; }
+    GAS_RUN.withSuccessHandler(function (res) {
+      if (res && res.ok) showToast('Đã đồng bộ, dòng ' + res.row + '.', 'success');
+      else showToast((res && res.error) || 'Lỗi đồng bộ', 'error');
+      adminCheckSync();
+    }).withFailureHandler(adminFail).adminSyncStore(d, st, adminToken);
+  }).withFailureHandler(adminFail).adminSetSlConfig({
+    sheet: sheet,
+    startRow: document.getElementById('a_slStart').value,
+    overwrite: document.getElementById('a_slOverwrite').checked
+  }, adminToken);
+}
+
+function adminDeleteSyncOne(el) {
+  var st = el.getAttribute('data-st'), d = el.getAttribute('data-day');
+  if (!confirm('XOÁ dữ liệu của "' + st + '" ngày ' + fmtDMY(d) + '?\n(Xoá ở cả Tồn kho, Bán hàng và Nhập sản lượng)')) return;
+  GAS_RUN.withSuccessHandler(function (res) {
+    if (res && res.ok) {
+      showToast('Đã xoá: Tồn kho ' + res.deletedStock + ', Bán hàng ' + res.deletedSales + ', Sản lượng ' + res.deletedSL + ' dòng.', 'success');
+      salesUsedDate = '';
+      adminCheckSync();
+    } else showToast((res && res.error) || 'Lỗi xoá', 'error');
+  }).withFailureHandler(adminFail).adminDeleteSync(d, st, adminToken);
+}
+</script>
 </body>
 </html>
