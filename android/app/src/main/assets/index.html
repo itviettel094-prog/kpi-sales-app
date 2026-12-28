@@ -5038,7 +5038,7 @@ function adminCheckSync() {
 function callSyncAuto(day, store, cb) {
   GAS_RUN.withSuccessHandler(cb)
     .withFailureHandler(function (e) { cb({ ok: false, error: e.message }); })
-    .adminSyncStoreAuto(day, store, adminToken);
+    .adminSyncStore(day + '|auto', store, adminToken);
 }
 function adminSyncOne(el) {
   var st = el.getAttribute('data-st'), d = el.getAttribute('data-day');
