@@ -5180,6 +5180,8 @@ function adminSyncOne(el) {
   function opt(v, t) { return '<option value="' + escHtml(v) + '">' + escHtml(t) + '</option>'; }
   var seq = 0;
 
+  var lastMap = {};
+
   function loadProducts() {
     var date = $('nh_date').value, store = $('nh_store').value, kind = $('nh_kind').value, n = ++seq;
     $('nh_khachBox').style.display = kind === 'open' ? 'none' : '';
@@ -5188,13 +5190,20 @@ function adminSyncOne(el) {
     GAS_RUN.withSuccessHandler(function (r) {
       if (n !== seq) return;
       if (!r || !r.ok) { $('nh_list').innerHTML = '<div class="msg error">' + escHtml((r && r.error) || 'Lỗi') + '</div>'; return; }
+      lastMap = r.map || {};
       $('nh_list').innerHTML = productsList.map(function (p) {
-        var x = r.map[p] || { dau: '', cuoi: '', ban: '' };
-        var locked = kind === 'open' ? hasVal(x.dau) : kind === 'close' ? (!hasVal(x.dau) || hasVal(x.cuoi)) : hasVal(x.ban);
+        var x = lastMap[p] || { dau: '', cuoi: '', ban: '' };
+        var curVal = '', rowIdx = '', editing = false, blocked = false;
+        if (kind === 'open') { curVal = x.dau; rowIdx = x.stockRow; editing = hasVal(x.dau); }
+        else if (kind === 'close') { curVal = x.cuoi; rowIdx = x.stockRow; editing = hasVal(x.cuoi); blocked = !hasVal(x.dau); }
+        else { curVal = x.ban; rowIdx = x.salesRow; editing = hasVal(x.ban); }
         var info = 'Đầu: ' + (hasVal(x.dau) ? x.dau : '-') + ' · Cuối: ' + (hasVal(x.cuoi) ? x.cuoi : '-') + ' · Bán: ' + (hasVal(x.ban) ? x.ban : '-');
-        return '<div class="cat-row"><span>' + escHtml(p) + '<br><small style="color:#888">' + escHtml(info) + '</small></span>'
-          + '<input type="number" min="0" class="nh-qty" data-p="' + escHtml(p) + '"' + (locked ? ' disabled placeholder="khoá"' : ' placeholder="SL"')
-          + ' style="width:80px;flex-shrink:0"></div>';
+        return '<div class="cat-row"><span>' + escHtml(p) + (editing ? ' <b style="color:#1565c0">(đang sửa)</b>' : '')
+          + '<br><small style="color:#888">' + escHtml(info) + '</small></span>'
+          + '<input type="number" min="0" class="nh-qty" data-p="' + escHtml(p) + '" data-editing="' + (editing ? '1' : '0') + '" data-row="' + (rowIdx || '') + '"'
+          + (blocked ? ' disabled placeholder="chưa có tồn đầu"' : '')
+          + (editing && curVal !== '' ? ' value="' + escHtml(String(curVal)) + '"' : '')
+          + ' placeholder="SL" style="width:80px;flex-shrink:0' + (editing ? ';border-color:#1565c0' : '') + '"></div>';
       }).join('');
     }).withFailureHandler(function (e) { if (n === seq) $('nh_list').innerHTML = '<div class="msg error">' + escHtml(e.message) + '</div>'; })
       .adminNhapHoXem(date, store, adminToken);
@@ -5219,26 +5228,78 @@ function adminSyncOne(el) {
   $('nh_save').onclick = function () {
     var btn = this;
     var email = $('nh_other').value.trim() || $('nh_email').value;
-    var items = [];
-    box.querySelectorAll('.nh-qty').forEach(function (i) {
-      if (!i.disabled && i.value !== '') items.push({ product: i.getAttribute('data-p'), qty: Number(i.value) });
-    });
     var kind = $('nh_kind').value, khach = $('nh_khach').value;
-    if (!email || !items.length) { showToast('Chọn email và nhập ít nhất 1 số lượng.', 'error'); return; }
+    if (!email) { showToast('Chọn email.', 'error'); return; }
     if (kind !== 'open' && khach === '') { showToast('Nhập số Khách tiếp cận.', 'error'); return; }
+
+    var newItems = [], editItems = [];
+    box.querySelectorAll('.nh-qty').forEach(function (i) {
+      if (i.disabled || i.value === '') return;
+      var editing = i.getAttribute('data-editing') === '1', row = i.getAttribute('data-row');
+      if (editing && row) editItems.push({ product: i.getAttribute('data-p'), qty: Number(i.value), rowIndex: Number(row) });
+      else if (!editing) newItems.push({ product: i.getAttribute('data-p'), qty: Number(i.value) });
+    });
+    if (!newItems.length && !editItems.length) { showToast('Chọn email và nhập ít nhất 1 số lượng.', 'error'); return; }
+
     var name = $('nh_kind').options[$('nh_kind').selectedIndex].text;
-    if (!confirm('Lưu ' + name + ' hộ ' + email + '\n' + $('nh_store').value + ' - ' + fmtDMY($('nh_date').value) + '\n\n'
-      + items.map(function (i) { return i.product + ': ' + i.qty; }).join('\n'))) return;
+    var summary = newItems.concat(editItems).map(function (i) { return i.product + ': ' + i.qty + (editItems.indexOf(i) !== -1 ? ' (sửa)' : ' (mới)'); }).join('\n');
+    if (!confirm('Lưu ' + name + ' hộ ' + email + '\n' + $('nh_store').value + ' - ' + fmtDMY($('nh_date').value) + '\n\n' + summary)) return;
+
     btn.disabled = true;
-    GAS_RUN.withSuccessHandler(function (r) {
+    showBlocker('⏳ Đang lưu hộ...', '', true, false);
+
+    function doEdits(cb) {
+      if (!editItems.length) { cb([]); return; }
+      var i = 0, fails = [];
+      function next() {
+        if (i >= editItems.length) { cb(fails); return; }
+        var it = editItems[i++];
+        var x = lastMap[it.product] || {};
+        var fn, rec;
+        if (kind === 'sales') {
+          fn = 'updateSales';
+          rec = { date: $('nh_date').value, store: $('nh_store').value, product: it.product, qty: it.qty, cashier: x.cashierBan || email };
+        } else {
+          fn = 'updateStock';
+          rec = {
+            date: $('nh_date').value, store: $('nh_store').value, product: it.product,
+            tonDau: (kind === 'open') ? it.qty : x.dau,
+            tonCuoi: (kind === 'close') ? it.qty : x.cuoi,
+            cashierDau: (kind === 'open') ? email : (x.cashierDau || ''),
+            cashierCuoi: (kind === 'close') ? email : (x.cashierCuoi || '')
+          };
+        }
+        GAS_RUN.withSuccessHandler(function () { next(); })
+          .withFailureHandler(function (e) { fails.push(it.product + ': ' + e.message); next(); })
+          [fn](it.rowIndex, rec, adminToken);
+      }
+      next();
+    }
+
+    doEdits(function (editFails) {
+      if (!newItems.length) { finish(editFails); return; }
+      GAS_RUN.withSuccessHandler(function (r) {
+        var fails = editFails.slice();
+        if (!r || !r.ok) fails.push((r && r.error) || 'Lỗi khi lưu dòng mới');
+        finish(fails);
+      }).withFailureHandler(function (e) { finish(editFails.concat(e.message)); })
+        .adminNhapHo({ email: email, date: $('nh_date').value, store: $('nh_store').value, kind: kind, khach: khach, items: newItems }, adminToken);
+    });
+
+    function finish(fails) {
       btn.disabled = false;
-      if (!r || !r.ok) { showToast((r && r.error) || 'Lỗi', 'error', 6000); return; }
-      showToast('Đã lưu hộ ' + r.count + ' dòng.', 'success');
+      hideBlocker();
+      if (fails.length) {
+        showBlocker('⚠️ Có lỗi khi lưu hộ', escHtml(fails.join('; ')), false, true);
+        var act = document.getElementById('blockerActions');
+        act.style.display = ''; act.innerHTML = '<button class="btn-confirm" onclick="hideBlocker()">Đóng</button>';
+      } else {
+        showToast('✅ Đã lưu hộ thành công (' + (editItems.length + newItems.length) + ' dòng).', 'success');
+      }
       $('nh_khach').value = '';
       salesUsedDate = ''; stockOverviewDate = '';
       loadProducts();
-    }).withFailureHandler(function (e) { btn.disabled = false; adminFail(e); })
-      .adminNhapHo({ email: email, date: $('nh_date').value, store: $('nh_store').value, kind: kind, khach: khach, items: items }, adminToken);
+    }
   };
 })();
 </script>
@@ -5274,6 +5335,7 @@ function adminSyncOne(el) {
     _groupKeys.forEach(function (key, i) {
       var missing = _stockRows.filter(function (r) {
         if (r.date + '||' + String(r.store).trim() !== key || !hasVal(r.tonDau)) return false;
+        if (Number(r.tonDau) === 0) return false;
         var hasSale = _salesRows.some(function (s) {
           return s.date === r.date
             && String(s.store).trim() === String(r.store).trim()
