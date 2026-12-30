@@ -422,8 +422,8 @@ details.fold[open] > summary { margin-bottom:8px; }
     <div class="hint" style="text-align:left;margin:0 0 8px">Tắt: Sup không còn thấy nút Tồn đầu và server cũng không cho lưu. Admin và nhân viên không bị ảnh hưởng.</div>
     <label class="sw"><input type="checkbox" id="a_supClose" onchange="adminSaveSupClose()"> <span>Cho Sup nhập Tồn cuối</span></label>
     <div class="hint" style="text-align:left;margin:0 0 8px">Tắt: Sup không còn thấy nút Tồn cuối và server cũng không cho lưu. Admin và nhân viên không bị ảnh hưởng.</div>
-    <label class="sw"><input type="checkbox" id="a_supEdit" onchange="adminSaveSupEdit()"> <span>Cho Sup sửa Tồn đầu / Tồn cuối</span></label>
-    <div class="hint" style="text-align:left;margin:0">Bật: Sup thấy nút Sửa trong Lịch sử và Báo cáo, chỉ sửa được số Tồn đầu / Tồn cuối (không xoá được). Tắt: chỉ admin sửa.</div>
+    <label class="sw"><input type="checkbox" id="a_supEdit" onchange="adminSaveSupEdit()"> <span>Cho Sup sửa / xoá dữ liệu</span></label>
+    <div class="hint" style="text-align:left;margin:0">Bật: Sup thấy nút Sửa trong Lịch sử và Báo cáo, sửa được số lượng và xoá được dòng. Tắt: chỉ admin sửa / xoá.</div>
   </div>
 </details>
 
@@ -2301,7 +2301,7 @@ function renderHistory() {
         + (isAdmin ? '<th></th>' : '') + '</tr></thead><tbody>'
         + g.stock.map(function(r) {
             var tc = hasVal(r.tonCuoi) ? escHtml(String(r.tonCuoi)) : '<span class="pill pill-open">chưa có</span>';
-            var supBtn = (canEditStock() && !isAdmin) ? '<td><button class="edit-link" onclick="openEditModal(\'stock\',' + r.rowIndex + ')">Sửa</button></td>' : '';
+            var supBtn = (canEditStock() && !isAdmin) ? '<td><button class="edit-link" onclick="openEditModal(\'stock\',' + r.rowIndex + ')">Sửa</button><button class="del-link" onclick="deleteEntry(\'stock\',' + r.rowIndex + ')">Xoá</button></td>' : '';
             return '<tr><td>' + escHtml(r.product) + '</td>'
               + '<td>' + (hasVal(r.tonDau) ? escHtml(String(r.tonDau)) : '-') + '</td>'
               + '<td>' + tc + '</td>' + supBtn
@@ -2325,7 +2325,7 @@ function renderHistory() {
       salesHtml = '<div class="table-wrap"><table><thead><tr><th>Sản phẩm</th><th>SL bán</th>'
         + (showSalesCol ? '<th></th>' : '') + '</tr></thead><tbody>'
         + g.sales.map(function(r) {
-            var supBtn = (canEditStock() && !isAdmin) ? '<td><button class="edit-link" onclick="openEditModal(\'sales\',' + r.rowIndex + ')">Sửa</button></td>' : '';
+            var supBtn = (canEditStock() && !isAdmin) ? '<td><button class="edit-link" onclick="openEditModal(\'sales\',' + r.rowIndex + ')">Sửa</button><button class="del-link" onclick="deleteEntry(\'sales\',' + r.rowIndex + ')">Xoá</button></td>' : '';
             return '<tr><td>' + escHtml(r.product) + '</td><td>' + escHtml(String(r.qty)) + '</td>' + supBtn
               + (isAdmin ? ('<td><button class="edit-link" onclick="openEditModal(\'sales\',' + r.rowIndex + ')">Sửa</button>'
                   + '<button class="del-link" onclick="deleteEntry(\'sales\',' + r.rowIndex + ')">Xoá</button></td>') : '')
@@ -2865,7 +2865,7 @@ function renderReportAdmin() {
           + '<td>' + (hasVal(r.tonDau) ? escHtml(String(r.tonDau)) : '-') + '</td>'
           + '<td>' + (hasVal(r.tonCuoi) ? escHtml(String(r.tonCuoi)) : '-') + '</td>'
           + '<td><button class="edit-link" onclick="openEditModal(\'stock\',' + r.rowIndex + ')">Sửa</button>'
-          + (isAdmin ? '<button class="del-link" onclick="deleteEntry(\'stock\',' + r.rowIndex + ')">Xoá</button>' : '') + '</td></tr>';
+          + '<button class="del-link" onclick="deleteEntry(\'stock\',' + r.rowIndex + ')">Xoá</button>' + '</td></tr>';
       }).join('')
     + '</tbody></table></div>';
 }
@@ -4445,7 +4445,7 @@ function confirmEdit() {
   }
 }
 
-function deleteEntry(kind, rowIndex) {
+function deleteEntry(kind, rowIndex) { if (!isAdmin && !canEditStock()) return; if (!confirm('Bạn có chắc muốn xoá dòng dữ liệu này?')) return; if (!hasServer()) return; GAS_RUN.withSuccessHandler(function() { showToast('Đã xoá dữ liệu.', 'success'); salesUsedDate = ''; stockOverviewDate = ''; loadHistory(); loadReport(); }).withFailureHandler(adminFail)[kind === 'sales' ? 'deleteSales' : 'deleteStock'](rowIndex, adminToken); } function deleteEntry_OLD(kind, rowIndex) {
   if (!isAdmin) return;
   if (!confirm('Bạn có chắc muốn xoá dòng dữ liệu này?')) return;
   if (!hasServer()) { showToast('(Demo) Đã xoá.', 'success'); return; }
@@ -5353,6 +5353,85 @@ function adminSyncOne(el) {
   };
 
   updateRoleUi();
+})();
+</script>
+<script>
+(function () {
+  var box = document.createElement('details');
+  box.className = 'fold';
+  box.style.marginBottom = '8px';
+  box.innerHTML = '<summary class="grp-sec" style="margin:0">🧾 Lịch sử sửa / xoá</summary><div class="sch-box">'
+    + '<input type="text" id="au_q" placeholder="Lọc theo email, cửa hàng, ngày..." style="margin-bottom:6px">'
+    + '<button class="btn-secondary btn-add-line" id="au_load">🔄 Xem lịch sử</button><div id="au_list"></div></div>';
+  var title = document.getElementById('a_storeList').previousElementSibling;
+  title.parentNode.insertBefore(box, title);
+  var data = [];
+  function $(id) { return document.getElementById(id); }
+  function show() {
+    var q = $('au_q').value.trim().toLowerCase();
+    var list = data.filter(function (r) { return !q || r.join(' ').toLowerCase().indexOf(q) !== -1; });
+    $('au_list').innerHTML = list.length ? list.map(function (r) {
+      return '<div class="cat-row" style="display:block"><div style="font-weight:800">' + escHtml(r[3] + ' · ' + r[4]) + '</div>'
+        + '<div style="font-size:.7rem;word-break:break-all">👤 ' + escHtml(r[1] + ' (' + r[2] + ')') + '<br>🕒 ' + escHtml(r[0] + ' · ' + r[10])
+        + (r[6] ? '<br>🏬 ' + escHtml(r[6] + ' · ' + r[7] + ' · ngày ' + fmtDMY(r[5])) : '')
+        + '<br>Trước: ' + escHtml(r[8]) + '<br>Sau: <b>' + escHtml(r[9]) + '</b></div></div>';
+    }).join('') : '<div class="hint">Chưa có dữ liệu.</div>';
+  }
+  $('au_q').oninput = show;
+  $('au_load').onclick = function () {
+    $('au_list').innerHTML = '<div class="hint">⏳ Đang tải...</div>';
+    GAS_RUN.withSuccessHandler(function (res) {
+      if (!res || !res.ok) { $('au_list').innerHTML = ''; adminFail((res && res.error) || 'Lỗi'); return; }
+      data = res.list; show();
+    }).withFailureHandler(adminFail).adminGetAudit(adminToken);
+  };
+})();
+</script>
+<script>
+(function () {
+  var box = document.createElement('details');
+  box.className = 'fold';
+  box.style.marginBottom = '8px';
+  box.innerHTML = '<summary class="grp-sec" style="margin:0">🧾 Ai đã sửa / xoá</summary><input type="text" id="pu_q" placeholder="Lọc email, cửa hàng, ngày..." style="margin-bottom:6px"><div id="pu_list"></div>';
+  var count = document.getElementById('historyCount');
+  count.parentNode.insertBefore(box, count);
+  var list = [], sync = {}, q = document.getElementById('pu_q');
+
+  function tag(key) {
+    var s = sync[key];
+    if (!s) return '';
+    var t = s.state === 'ok' ? '✅ Đã đồng bộ' : s.state === 'diff' ? '⚠️ Đã đồng bộ, số đang lệch' : '❌ Chưa đồng bộ';
+    return s.url ? '<a href="' + escHtml(s.url) + '" target="_blank" rel="noopener" onclick="event.stopPropagation()">' + t + ' 🔗</a>' : t;
+  }
+  function show() {
+    var f = q.value.trim().toLowerCase();
+    var rows = list.filter(function (r) { return !f || r.join(' ').toLowerCase().indexOf(f) !== -1; });
+    document.getElementById('pu_list').innerHTML = rows.length ? rows.map(function (r) {
+      return '<div class="cat-row" style="display:block;font-size:.7rem;word-break:break-word"><b>' + escHtml(r[3] + ' · ' + r[4]) + '</b><br>👤 ' + escHtml(r[1] + ' (' + r[2] + ')') + '<br>🕒 ' + escHtml(r[0])
+        + (r[6] ? '<br>🏬 ' + escHtml(r[6] + ' · ' + r[7] + ' · ngày ' + fmtDMY(r[5])) : '')
+        + '<br>Trước: ' + escHtml(r[8]) + '<br>Sau: <b>' + escHtml(r[9]) + '</b><br>' + tag(r[5] + '||' + r[6].trim()) + '</div>';
+    }).join('') : '<div class="hint">Chưa có lần sửa / xoá nào.</div>';
+  }
+  function decorate() {
+    _groupKeys.forEach(function (key, i) {
+      var el = document.getElementById('grp_' + i);
+      if (!el || !sync[key]) return;
+      el.querySelector('.grp-title').insertAdjacentHTML('beforeend', '<small class="pu-tag">' + tag(key) + '</small>');
+    });
+  }
+  q.oninput = show;
+  var old = renderHistory;
+  renderHistory = function () {
+    old();
+    if (!hasServer()) return;
+    decorate();
+    GAS_RUN.withSuccessHandler(function (res) {
+      if (!res || !res.ok) return;
+      list = res.list; sync = res.sync || {};
+      document.querySelectorAll('.pu-tag').forEach(function (e) { e.remove(); });
+      decorate(); show();
+    }).withFailureHandler(function (e) { showToast(e.message, 'error'); }).getPublicHistory(_groupKeys.slice(0, 60));
+  };
 })();
 </script>
 </html>
