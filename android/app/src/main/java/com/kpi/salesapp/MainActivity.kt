@@ -117,6 +117,8 @@ private const val SHIM_JS = """
     adminNhapHoList: ['adminNhapHoList', D, function (a) { return {}; }],
     adminNhapHoXem: ['adminNhapHoXem', D, function (a) { return { date: a[0], store: a[1] }; }],
     adminNhapHo: ['adminNhapHo', D, function (a) { return { p: a[0] }; }],
+    getPublicHistory: ['getPublicHistory', D, function (a) { return { keys: a[0] }; }],
+    adminGetAudit: ['adminGetAudit', D, function (a) { return {}; }],
     adminSetSlLink: ['adminSetSlLink', D, function (a) { return { link: a[0] }; }],
     adminSetSlConfig:   ['adminSetSlConfig', D, function (a) { return { cfg: a[0] }; }],
     adminSyncAll:       ['adminSyncAll', D, function (a) { return { date: a[0], sheet: a[1] }; }],
