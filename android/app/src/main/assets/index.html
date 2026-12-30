@@ -5242,4 +5242,55 @@ function adminSyncOne(el) {
   };
 })();
 </script>
+<style>
+  @keyframes errBox  { 0%,100% { background-color:#ff8f9a; } 50% { background-color:#fff; } }
+  @keyframes errText { 0%,100% { background-color:#dc3545; color:#fff; } 50% { background-color:transparent; color:#dc3545; } }
+  @keyframes errLine { 0%,100% { border-color:#dc3545; box-shadow:0 0 8px #dc3545; } 50% { border-color:#f8d7da; box-shadow:none; } }
+
+  body.is-admin #adminModal [style*="#fdecee"],
+  body.is-admin #adminModal .msg.error,
+  body.is-admin #r_warn .msg,
+  body.is-admin .grp-anom .grp-head,
+  body.is-admin .grp-missing .grp-head { animation:errBox .8s ease-in-out infinite; }
+
+  body.is-admin #adminModal span[style*="color:#dc3545"],
+  body.is-admin #adminModal b[style*="color:#dc3545"] { animation:errText .8s ease-in-out infinite; border-radius:4px; }
+
+  body.is-admin .grp-anom,
+  body.is-admin .grp-missing { animation:errLine .8s ease-in-out infinite; }
+</style>
+<script>
+(function () {
+  var oldRoleUi = updateRoleUi;
+  updateRoleUi = function () {
+    oldRoleUi();
+    document.body.classList.toggle('is-admin', isAdminLike());
+  };
+
+  var oldHistory = renderHistory;
+  renderHistory = function () {
+    oldHistory();
+    if (!isAdminLike()) return;
+    _groupKeys.forEach(function (key, i) {
+      var missing = _stockRows.filter(function (r) {
+        if (r.date + '||' + String(r.store).trim() !== key || !hasVal(r.tonDau)) return false;
+        var hasSale = _salesRows.some(function (s) {
+          return s.date === r.date
+            && String(s.store).trim() === String(r.store).trim()
+            && String(s.product).trim() === String(r.product).trim();
+        });
+        return !hasVal(r.tonCuoi) || !hasSale;
+      });
+      var el = document.getElementById('grp_' + i);
+      if (!el || !missing.length) return;
+      el.classList.add('grp-missing');
+      el.querySelector('.grp-title').insertAdjacentHTML('beforeend',
+        '<small style="color:#842029;font-weight:800">⚠️ Thiếu Tồn cuối / KPI: '
+        + missing.map(function (r) { return escHtml(r.product); }).join(', ') + '</small>');
+    });
+  };
+
+  updateRoleUi();
+})();
+</script>
 </html>
