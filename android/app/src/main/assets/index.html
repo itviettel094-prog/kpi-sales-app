@@ -725,7 +725,12 @@ function _ensureToken(cb) {
   _waiters.push(cb);
   _showLogin();
 }
-
+function _plat() {
+  var ua = navigator.userAgent || '', touch = navigator.maxTouchPoints > 1;
+  if (/iPhone|iPad|iPod/i.test(ua) || (/Macintosh/i.test(ua) && touch)) return 'ios';
+  if (/Android/i.test(ua) || (/Linux/i.test(ua) && touch)) return 'android';
+  return 'pc';
+}
 function makeRun(ok, fail) {
   return new Proxy({}, { get: function(_, name) {
     if (name === 'withSuccessHandler') return function(f) { return makeRun(f, fail); };
@@ -738,7 +743,7 @@ function makeRun(ok, fail) {
           fetch(API_URL, {
             method: 'POST',
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ fn: String(name), args: args, idToken: _idToken })
+            body: JSON.stringify({ fn: String(name), args: args, idToken: _idToken, plat: _plat() })
           })
             .then(function(r) { return r.json(); })
             .then(function(d) {
@@ -4843,7 +4848,9 @@ makeFabDraggable('.map-fab', 'mapFabPos');
   var ua = navigator.userAgent || '';
   var isAndroid = /Android/i.test(ua);
   var inApp = !!window.AndroidBridge;          // đang chạy trong app thì không chặn
-  if (!isAndroid || inApp) return;              // iOS, máy tính: bỏ qua
+  // Android bật "Trang web cho máy tính" sẽ giả làm Linux nhưng vẫn là màn cảm ứng
+  var desktopMode = /Linux/i.test(ua) && !isAndroid && navigator.maxTouchPoints > 1;
+  if ((!isAndroid && !desktopMode) || inApp) return;
   if (/Zalo|FBAN|FBAV|FB_IAB|FB4A|Messenger|Instagram|musical_ly|BytedanceWebview|TikTok|trill|Telegram|Twitter|WhatsApp|Line\/|; wv\)/i.test(ua)) { var apk = document.getElementById('agLink').href; document.getElementById('agInApp').style.display = 'block'; document.getElementById('agChrome').href = 'intent://' + apk.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(apk) + ';end'; document.getElementById('agCopy').onclick = function () { var b = this; var ok = function () { b.textContent = '✅ Đã copy'; }; if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(apk).then(ok, function () { prompt('Copy link này rồi dán vào Chrome:', apk); }); else prompt('Copy link này rồi dán vào Chrome:', apk); }; }
   document.getElementById('apkGate').classList.add('open');
   document.documentElement.style.overflow = 'hidden';
