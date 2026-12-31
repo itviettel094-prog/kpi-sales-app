@@ -1040,7 +1040,7 @@ class MainActivity : AppCompatActivity() {
         askLocationConsent()
         ensureGpsOn()
         pendingApk = null
-        showInstallPrompt()
+        window.decorView.post { showInstallPrompt() }   // chạy sau khi màn hình đã RESUMED
     }
 
     override fun onDestroy() {
