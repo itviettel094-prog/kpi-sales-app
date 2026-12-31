@@ -126,6 +126,7 @@ class MyFirebaseService : FirebaseMessagingService() {
         } catch (e: Exception) { 0L }
         val newCode = code?.toLongOrNull() ?: 0L
         if (newCode in 1..cur) return   // máy đã ở bản mới rồi thì không báo
+        if (newCode > 0) getSharedPreferences("session", MODE_PRIVATE).edit().putLong("latestCode", newCode).apply()
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val pi = PendingIntent.getActivity(
@@ -144,8 +145,11 @@ class MyFirebaseService : FirebaseMessagingService() {
             .setDefaults(NotificationCompat.DEFAULT_VIBRATE)
             .setAutoCancel(true)
             .setContentIntent(pi)
+            .setNumber(1)
+            .setBadgeIconType(NotificationCompat.BADGE_ICON_SMALL)
             .build()
         NotificationManagerCompat.from(this).notify(UPDATE_NOTIF_ID, n)
+        ShortcutBadger.applyCount(this, getSharedPreferences("session", MODE_PRIVATE).getInt("unread", 0) + 1)
         @Suppress("DEPRECATION")
         getSystemService(android.os.PowerManager::class.java)
             .newWakeLock(android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK or
