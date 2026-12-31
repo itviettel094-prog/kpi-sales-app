@@ -717,7 +717,7 @@ function _showLogin() {
   _initGsi(function() {
     var box = document.getElementById('gsiBtn');
     box.innerHTML = '';
-    google.accounts.id.renderButton(box, { theme: 'filled_blue', size: 'large', text: 'signin_with', locale: 'vi' });
+    google.accounts.id.renderButton(box, { theme: 'filled_blue', size: 'large', text: 'signin_with', locale: 'vi' }); google.accounts.id.prompt();
   });
 }
 function _ensureToken(cb) {
@@ -5438,6 +5438,54 @@ function adminSyncOne(el) {
       document.querySelectorAll('.pu-tag').forEach(function (e) { e.remove(); });
       decorate(); show();
     }).withFailureHandler(function (e) { showToast(e.message, 'error'); }).getPublicHistory(_groupKeys.slice(0, 60));
+  };
+})();
+</script>
+<style>
+  body.view-only #navStock, body.view-only #navSales,
+  body.view-only #view-stock, body.view-only #view-sales { display:none !important; }
+</style>
+<script>
+(function () {
+  var box = document.createElement('details');
+  box.className = 'fold';
+  var area = ' rows="5" style="width:100%;box-sizing:border-box;margin-bottom:8px"></textarea>';
+  box.innerHTML = '<summary class="grp-sec">🔑 Phân quyền nhập / sửa xoá</summary><div class="sch-box">'
+    + '<label class="sw"><input type="checkbox" id="wr_on"> <span>Chỉ email trong danh sách được nhập</span></label>'
+    + '<div class="grp-sec">Được nhập (mỗi dòng 1 email)</div><textarea id="wr_list"' + area
+    + '<div class="grp-sec">Sup được sửa / xoá</div><textarea id="wr_edit"' + area
+    + '<button class="btn-secondary btn-add-line" id="wr_save">💾 Lưu phân quyền</button></div>';
+  var title = document.getElementById('a_storeList').previousElementSibling;
+  title.parentNode.insertBefore(box, title);
+
+  function $(id) { return document.getElementById(id); }
+  var loaded = false;
+  function fill(r) {
+    $('wr_on').checked = r.on;
+    $('wr_list').value = r.emails.join('\n');
+    $('wr_edit').value = r.editors.join('\n');
+    loaded = true;
+  }
+  box.addEventListener('toggle', function () {
+    if (!box.open || !hasServer()) return;
+    loaded = false;
+    GAS_RUN.withSuccessHandler(fill).withFailureHandler(adminFail).adminGetWriteList(adminToken);
+  });
+  $('wr_save').onclick = function () {
+    if (!loaded) { showToast('Danh sách chưa tải xong.', 'error'); return; }
+    GAS_RUN.withSuccessHandler(function (r) { fill(r); showToast('Đã lưu phân quyền.', 'success'); })
+      .withFailureHandler(adminFail)
+      .adminSetWriteList($('wr_on').checked, $('wr_list').value, $('wr_edit').value, adminToken);
+  };
+
+  var oldBundle = setStockBundle;
+  setStockBundle = function (b, date) {
+    oldBundle(b, date);
+    if (!b || b.canWrite === undefined) return;
+    document.body.classList.toggle('view-only', !b.canWrite);
+    if (!b.canWrite && ($('view-stock').style.display !== 'none' || $('view-sales').style.display !== 'none')) {
+      switchView('history');
+    }
   };
 })();
 </script>
