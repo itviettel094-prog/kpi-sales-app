@@ -379,11 +379,12 @@ class MainActivity : AppCompatActivity() {
             val open = android.app.PendingIntent.getActivity(this, 0,
                 Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 android.app.PendingIntent.FLAG_IMMUTABLE)
-            nm.notify(9001, androidx.core.app.NotificationCompat.Builder(this, "app_update")
+            nm.notify(2002, androidx.core.app.NotificationCompat.Builder(this, "app_update")
                 .setSmallIcon(android.R.drawable.stat_sys_download_done)
                 .setContentTitle("Có phiên bản mới")
                 .setContentText("Bấm vào để cập nhật KPI Bán Hàng.")
                 .setNumber(1)
+                .setSilent(true)
                 .setContentIntent(open)
                 .setAutoCancel(true)
                 .build())
