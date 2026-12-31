@@ -330,6 +330,72 @@ class MainActivity : AppCompatActivity() {
         packageManager.getPackageInfo(packageName, 0).versionName ?: ""
     } catch (e: Exception) { "" }
 
+    private var installDialog: AlertDialog? = null
+    private var lastAutoInstall = 0L
+
+    private fun updateApkFile() =
+        java.io.File(getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "kpi-update.apk")
+
+    // Mã bản của file APK đã tải xong; 0 = chưa có, tải dở hoặc đã cài rồi
+    private fun readyApkCode(): Long {
+        val f = updateApkFile()
+        if (!f.exists()) return 0L
+        val info = packageManager.getPackageArchiveInfo(f.absolutePath, 0) ?: return 0L
+        val code = androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(info)
+        return if (info.packageName == packageName && code > appVersionCode()) code else 0L
+    }
+
+    private fun showInstallPrompt() {
+        if (readyApkCode() == 0L || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return
+        updateDialog?.dismiss()
+        if (installDialog?.isShowing != true) {
+            installDialog = AlertDialog.Builder(this)
+                .setTitle("Bản mới đã tải xong")
+                .setMessage("Bạn chưa cài đặt. Bấm Cài đặt ngay để tiếp tục.")
+                .setCancelable(false)
+                .setPositiveButton("Cài đặt ngay") { _, _ -> installApk(updateApkFile()) }
+                .show()
+        }
+        // Tự mở trình cài đặt, cách nhau ít nhất 60 giây để không bị lặp chớp màn hình
+        val now = System.currentTimeMillis()
+        if (now - lastAutoInstall > 60_000L) {
+            lastAutoInstall = now
+            installApk(updateApkFile())
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun showUpdateBadge() {
+        val latest = getSharedPreferences("session", MODE_PRIVATE).getLong("latestCode", 0L)
+        if (latest <= appVersionCode()) return
+        try {
+            val nm = androidx.core.app.NotificationManagerCompat.from(this)
+            if (Build.VERSION.SDK_INT >= 26) {
+                val ch = android.app.NotificationChannel("app_update", "Cập nhật ứng dụng",
+                    android.app.NotificationManager.IMPORTANCE_DEFAULT)
+                ch.setShowBadge(true)
+                getSystemService(android.app.NotificationManager::class.java).createNotificationChannel(ch)
+            }
+            val open = android.app.PendingIntent.getActivity(this, 0,
+                Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                android.app.PendingIntent.FLAG_IMMUTABLE)
+            nm.notify(9001, androidx.core.app.NotificationCompat.Builder(this, "app_update")
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle("Có phiên bản mới")
+                .setContentText("Bấm vào để cập nhật KPI Bán Hàng.")
+                .setNumber(1)
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build())
+            ShortcutBadger.applyCount(this, 1)
+        } catch (e: Exception) { }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        showUpdateBadge()
+    }
+
     private fun canInstallApk(): Boolean =
         Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls()
 
@@ -344,7 +410,9 @@ class MainActivity : AppCompatActivity() {
                 val cur = appVersionCode()
                 val latest = r.optLong("latestCode")
                 val url = r.optString("url")
+                getSharedPreferences("session", MODE_PRIVATE).edit().putLong("latestCode", latest).apply()
                 if (url.isEmpty() || latest <= cur) return@launch
+                if (readyApkCode() >= latest) { showInstallPrompt(); return@launch }
                 val force = r.optLong("minCode") > cur
                 // nhac lai moi lan mo app
                 val notes = r.optString("notes")
@@ -966,7 +1034,15 @@ class MainActivity : AppCompatActivity() {
         ensureGpsOn()
     }
 
-    override fun onResume() { super.onResume(); askLocationConsent(); ensureGpsOn(); pendingApk?.let { if (it.exists() && canInstallApk()) { pendingApk = null; installApk(it) } } }; override fun onDestroy() {
+    override fun onResume() {
+        super.onResume()
+        askLocationConsent()
+        ensureGpsOn()
+        pendingApk = null
+        showInstallPrompt()
+    }
+
+    override fun onDestroy() {
         super.onDestroy()
         mediaPlayer?.release()
                 mediaPlayer = null; try { dlReceiver?.let { unregisterReceiver(it) } } catch (e: Exception) { }
