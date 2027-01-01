@@ -14,6 +14,21 @@ import me.leolin.shortcutbadger.ShortcutBadger
 
 // Nhận thông báo đẩy FCM kể cả khi app đã đóng / tắt màn hình.
 // Server gửi tin "data-only" nên hàm onMessageReceived luôn chạy và tự hiện thông báo kèm âm thanh riêng.
+// Tránh phát 2 lần khi cả thông báo đẩy và màn hình web cùng báo
+object LockSound {
+    private var lastName = ""
+    private var lastAt = 0L
+
+    @Synchronized
+    fun shouldPlay(name: String): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (name == lastName && now - lastAt < 60_000L) return false
+        lastName = name
+        lastAt = now
+        return true
+    }
+}
+
 class MyFirebaseService : FirebaseMessagingService() {
 
     override fun onNewToken(token: String) {
@@ -117,7 +132,12 @@ class MyFirebaseService : FirebaseMessagingService() {
 
         NotificationManagerCompat.from(this).notify(NOTIF_ID, n)
         ShortcutBadger.applyCount(this, unread)
-        if (type == "unlock") return
+        if (type == "lock" || type == "unlock") {
+            val name = if (type == "lock") "phongtoa" else "gophongtoa"
+            val soundId = resources.getIdentifier(name, "raw", packageName)
+            if (soundId != 0 && LockSound.shouldPlay(name)) PushChannels.play(this, soundId)
+            return
+        }
         PushChannels.play(this, raw)
     }
     // Thông báo có phiên bản mới: hiện riêng, phát giọng nói update_moi.mp3
