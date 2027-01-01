@@ -639,7 +639,7 @@ class MainActivity : AppCompatActivity() {
                     "gophongtoa" -> "sounds/gophongtoa.mp3"
                     else -> return@runOnUiThread
                 }
-                if (name.endsWith("phongtoa") && !LockSound.shouldPlay(name)) return@runOnUiThread
+                
                 try {
                     mediaPlayer?.release()
                     mediaPlayer = MediaPlayer()
