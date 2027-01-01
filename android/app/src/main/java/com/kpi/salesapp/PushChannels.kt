@@ -38,7 +38,7 @@ object PushChannels {
         } catch (e: Exception) { }
     }
 
-    fun soundUri(ctx: Context, raw: Int): Uri =
+    fun playFd(ctx: Context, afd: android.content.res.AssetFileDescriptor) { try { player?.release(); player = null; val p = android.media.MediaPlayer(); p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()); p.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length); afd.close(); p.setOnCompletionListener { it.release(); if (player === it) player = null }; p.setWakeMode(ctx.applicationContext, android.os.PowerManager.PARTIAL_WAKE_LOCK); p.prepare(); p.start(); player = p } catch (e: Exception) { } }; fun soundUri(ctx: Context, raw: Int): Uri =
         Uri.parse("android.resource://${ctx.packageName}/$raw")
 
     // Tạo kênh thông báo (an toàn khi gọi nhiều lần). Âm thanh của kênh chỉ đặt được 1 lần,
