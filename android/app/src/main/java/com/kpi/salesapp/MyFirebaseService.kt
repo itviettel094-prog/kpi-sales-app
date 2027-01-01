@@ -117,6 +117,7 @@ class MyFirebaseService : FirebaseMessagingService() {
 
         NotificationManagerCompat.from(this).notify(NOTIF_ID, n)
         ShortcutBadger.applyCount(this, unread)
+        if (type == "unlock") return
         PushChannels.play(this, raw)
     }
     // Thông báo có phiên bản mới: hiện riêng, phát giọng nói update_moi.mp3
