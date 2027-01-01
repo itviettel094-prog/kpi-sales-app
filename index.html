@@ -3689,7 +3689,7 @@ function _sendLoc(p) {
 // sau đó refine lại bằng GPS chính xác hơn nếu có (enableHighAccuracy:true).
 function requestLocationNow() {
   if (window.AndroidBridge || !hasServer() || document.hidden) return;
-  if (typeof _tokenValid === 'function' && !_tokenValid()) return;
+  if (!window.AndroidBridge && typeof _tokenValid === 'function' && !_tokenValid()) return;
   if (!navigator.geolocation) { setLocWarn('⚠️ Trình duyệt này không hỗ trợ định vị. Vui lòng dùng trình duyệt khác (Chrome, Safari).'); return; }
 
   // Bước 1: lấy nhanh qua WiFi/trạm BTS (không cần GPS, trả lời trong vài giây)
@@ -3717,10 +3717,38 @@ function forceLocationPing() {
 }
 function checkMyLocationRequest() {
   if (!hasServer()) return;
-  if (typeof _tokenValid === 'function' && !_tokenValid()) return;
+    if (typeof _tokenValid === 'function' && !_tokenValid()) return;
   GAS_RUN
     .withSuccessHandler(function(r) { if (r && r.requested) forceLocationPing(); })
     .withFailureHandler(function() {})
+    .checkLocationRequest();
+}
+function forceLocationPing() {
+  if (!hasServer() || !navigator.geolocation) return;
+  var fail = function (err) {
+    setLocWarn(err && err.code === 1
+      ? '⚠️ Bạn chưa cấp quyền Vị trí cho trang web này.'
+      : '⚠️ Chưa bắt được vị trí, hãy bật GPS và ra chỗ thoáng.');
+  };
+  navigator.geolocation.getCurrentPosition(_sendLoc, function () {
+    navigator.geolocation.getCurrentPosition(_sendLoc, fail,
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 60000 });
+  }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+}
+function checkMyLocationRequest() {
+  if (!hasServer() || document.hidden) return;
+  if (typeof _tokenValid === 'function' && !_tokenValid()) return;
+  GAS_RUN
+    .withSuccessHandler(function (r) { if (r && r.requested) forceLocationPing(); })
+    .withFailureHandler(function () {})
+    .checkLocationRequest();
+}
+function checkMyLocationRequest() {
+  if (!hasServer() || document.hidden) return;
+  if (!window.AndroidBridge && !_tokenValid()) return;
+  GAS_RUN
+    .withSuccessHandler(function (r) { if (r && r.requested) forceLocationPing(); })
+    .withFailureHandler(function () {})
     .checkLocationRequest();
 }
 setInterval(checkMyLocationRequest, 15000);
@@ -3777,7 +3805,7 @@ function sosAlertStop() {
 }
 function checkSosAlert() {
   if (!hasServer() || window.AndroidBridge) return;
-  if (typeof _tokenValid === 'function' && !_tokenValid()) return;
+  if (!window.AndroidBridge && typeof _tokenValid === 'function' && !_tokenValid()) return;
   GAS_RUN.withSuccessHandler(function(d) {
     if (!d || !d.ok) return;
     if (!d.active) { if (_sosAlertSeen) { _sosAlertSeen = ''; sosAlertStop(); } return; }
@@ -3842,7 +3870,7 @@ function showSoundGate() {
 window.addEventListener('load', function() { setTimeout(showSoundGate, 1200); });
 function checkRemind() {
   if (window.AndroidBridge || !hasServer()) return;
-  if (typeof _tokenValid === 'function' && !_tokenValid()) return;
+  if (!window.AndroidBridge && typeof _tokenValid === 'function' && !_tokenValid()) return;
   GAS_RUN
     .withSuccessHandler(function(r) {
       if (!r || !r.pending) return;
@@ -5462,7 +5490,7 @@ function adminSyncOne(el) {
   var loaded = false, candidates = [];
 
   function renderChecklist(boxId, selected) {
-    var sel = {}; (selected || []).forEach(function (e) { sel[_lc(e)] = true; });
+    var sel = {}; (selected || []).forEach(function (e) { sel[String(e).toLowerCase()] = true; });
     $(boxId).innerHTML = candidates.length ? candidates.map(function (u) {
       return '<label class="sw" style="margin:2px 0"><input type="checkbox" class="' + boxId + '-chk" value="'
         + escHtml(u.email) + '"' + (sel[u.email] ? ' checked' : '') + '> <span style="word-break:break-all;font-size:.74rem">'
@@ -5557,7 +5585,7 @@ function adminSyncOne(el) {
 })();
 
 /* ===== PHÍA NGƯỜI BỊ KHOÁ: kiểm tra định kỳ + thông báo ===== */
-var _wasLocked = false;
+var _wasLocked = lsGet('wasLocked') === '1';
 function showLockBlocker() {
   var el = document.getElementById('lockGate');
   if (!el) {
@@ -5566,8 +5594,8 @@ function showLockBlocker() {
     el.style.cssText = 'position:fixed;inset:0;z-index:2147483600;display:flex;justify-content:center;align-items:center;padding:16px;background:rgba(0,0,0,.78);backdrop-filter:blur(4px)';
     el.innerHTML = '<div style="background:#fff;border:2px solid #dc3545;border-radius:16px;padding:26px 20px;max-width:360px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.35)">'
       + '<div style="font-size:2.6rem">🔒</div>'
-      + '<div style="font-weight:800;color:#dc3545;font-size:1rem;margin:8px 0;text-transform:uppercase">Tài khoản của bạn đang tạm thời bị phong tỏa</div>'
-      + '<div style="font-size:.84rem;color:#444;line-height:1.5">Vui lòng liên hệ Admin để được hỗ trợ và gỡ phong tỏa.</div></div>';
+      + '<div style="font-weight:800;color:#dc3545;font-size:1rem;margin:8px 0;text-transform:uppercase">Tài khoản và thiết bị của bạn đang tạm thời bị phong tỏa</div>'
+      + '<div style="font-size:.84rem;color:#444;line-height:1.5">Vui lòng chờ trong ít phút chúng tôi đang cố gắng điều hướng hỗ trợ gỡ bỏ lệnh phong tỏa.</div></div>';
     document.body.appendChild(el);
   }
   el.style.display = 'flex';
@@ -5578,18 +5606,146 @@ function hideLockBlocker() {
 }
 function checkMyLockPoll() {
   if (!hasServer() || isAdminLike()) return;
-  if (typeof _tokenValid === 'function' && !_tokenValid()) return;
+  if (!window.AndroidBridge && typeof _tokenValid === 'function' && !_tokenValid()) return;
   GAS_RUN.withSuccessHandler(function (r) {
     if (!r || !r.ok) return;
-    if (r.locked) { _wasLocked = true; showLockBlocker(); }
+    if (r.locked) { _wasLocked = true; lsSet('wasLocked', '1'); showLockBlocker(); }
     else if (_wasLocked) {
-      _wasLocked = false; hideLockBlocker();
+      _wasLocked = false; lsSet('wasLocked', '0'); hideLockBlocker();
       showToast('✅ Tài khoản của bạn đã được gỡ phong tỏa.', 'success', 6000, 'center');
     }
+  }).withFailureHandler(function () {}).checkMyLock();
+}
+function lockGate(state) {
+  var el = document.getElementById('lockGate');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'lockGate';
+    el.style.cssText = 'position:fixed;inset:0;z-index:2147483600;display:flex;justify-content:center;align-items:center;padding:16px;background:rgba(0,0,0,.78)';
+    document.body.appendChild(el);
+  }
+  el.style.display = 'flex';
+  if (el.getAttribute('data-state') === state) return;
+  el.setAttribute('data-state', state);
+  var locked = state === 'locked';
+  el.innerHTML = '<div style="background:#fff;border-radius:16px;padding:26px 20px;max-width:360px;text-align:center">'
+    + '<div style="font-size:2.6rem">' + (locked ? '🔒' : '✅') + '</div>'
+    + '<div style="font-weight:800;margin:8px 0;color:' + (locked ? '#dc3545' : '#1e7e34') + '">'
+    + (locked ? 'TÀI KHOẢN CỦA BẠN ĐANG TẠM THỜI BỊ PHONG TỎA' : 'TÀI KHOẢN CỦA BẠN ĐÃ ĐƯỢC GỠ PHONG TỎA') + '</div>'
+    + (locked ? '<div>Vui lòng chờ admin hỗ trợ.</div>'
+              : '<button class="btn-submit" id="unlockOk">OK, tiếp tục</button>')
+    + '</div>';
+  if (!locked) document.getElementById('unlockOk').onclick = function () {
+    lsSet('wasLocked', '0');
+    _wasLocked = false;
+    el.style.display = 'none';
+    el.removeAttribute('data-state');
+    loadInit();
+  };
+}
+function checkMyLockPoll() {
+  if (!hasServer() || isAdminLike()) return;
+  if (!window.AndroidBridge && !_tokenValid()) {
+    var lm = document.getElementById('loginModal');
+    if (_wasLocked && !lm.classList.contains('open')) {
+      lm.style.zIndex = '2147483647';
+      _showLogin();
+    }
+    return;
+  }
+  GAS_RUN.withSuccessHandler(function (r) {
+    if (!r || !r.ok) return;
+    if (r.locked) { _wasLocked = true; lsSet('wasLocked', '1'); lockGate('locked'); }
+    else if (_wasLocked) lockGate('unlocked');
   }).withFailureHandler(function () {}).checkMyLock();
 }
 setInterval(checkMyLockPoll, 15000);
 window.addEventListener('load', function () { setTimeout(checkMyLockPoll, 2000); });
 document.addEventListener('visibilitychange', function () { if (!document.hidden) checkMyLockPoll(); });
+</script>
+<script>
+/* ===== SOS RIÊNG: ADMIN CHỌN NGƯỜI NHẬN ===== */
+(function () {
+  var msgInput = document.getElementById('a_sosMsg');
+  if (!msgInput) return;
+  var fold = msgInput.closest('details');
+  var box = document.createElement('div');
+  box.className = 'sch-box';
+  box.innerHTML = '<div class="grp-sec" style="margin-top:0">🎯 Đổ chuông cho người được chọn</div>'
+    + '<div class="row row-ds"><select id="st_role"><option value="">PG và Sup</option><option value="staff">Chỉ PG</option><option value="sup">Chỉ Sup</option></select>'
+    + '<input type="text" id="st_q" placeholder="Tìm email / tên"></div>'
+    + '<div style="display:flex;gap:6px;margin-bottom:8px">'
+    + '<button class="btn-secondary" style="flex:1" id="st_all">Chọn hết</button>'
+    + '<button class="btn-secondary" style="flex:1" id="st_none">Bỏ chọn</button>'
+    + '<button class="btn-secondary" style="flex:1" id="st_reload">🔄 Làm mới</button></div>'
+    + '<div id="st_list" style="max-height:220px;overflow-y:auto;margin-bottom:8px"></div>'
+    + '<button class="btn-danger" style="width:100%;padding:11px" id="st_send">🚨 Đổ chuông người đã chọn (0)</button>';
+  fold.appendChild(box);
+
+  function $(id) { return document.getElementById(id); }
+  function checks() { return Array.prototype.slice.call(box.querySelectorAll('.st-chk')); }
+  function selected() { return checks().filter(function (c) { return c.checked; }).map(function (c) { return c.value; }); }
+  function count() { $('st_send').textContent = '🚨 Đổ chuông người đã chọn (' + selected().length + ')'; }
+  function filter() {
+    var role = $('st_role').value, q = $('st_q').value.trim().toLowerCase();
+    box.querySelectorAll('.st-row').forEach(function (r) {
+      var show = (!role || r.getAttribute('data-role') === role) && r.textContent.toLowerCase().indexOf(q) !== -1;
+      r.style.display = show ? '' : 'none';
+    });
+  }
+  function load() {
+    if (!hasServer()) { $('st_list').innerHTML = '<div class="hint">(Demo)</div>'; return; }
+    var keep = selected();
+    $('st_list').innerHTML = '<div class="hint">⏳ Đang tải...</div>';
+    count();
+    GAS_RUN.withSuccessHandler(function (r) {
+      if (!r || !r.ok) { $('st_list').innerHTML = ''; adminFail((r && r.error) || 'Lỗi'); return; }
+      $('st_list').innerHTML = r.list.length ? r.list.map(function (u) {
+        return '<label class="sw st-row" data-role="' + escHtml(u.role) + '" style="margin:4px 0">'
+          + '<input type="checkbox" class="st-chk" value="' + escHtml(u.email) + '"' + (keep.indexOf(u.email) !== -1 ? ' checked' : '') + '>'
+          + '<span style="word-break:break-all;font-size:.74rem">' + escHtml(u.tag + ' — ' + u.email) + (u.hasApp ? ' 📲' : ' 🌐 chỉ web') + '</span></label>';
+      }).join('') : '<div class="hint">Chưa có PG/Sup nào trong hệ thống.</div>';
+      filter(); count();
+    }).withFailureHandler(function (e) { $('st_list').innerHTML = ''; adminFail(e); })
+      .adminGetSosTargets(adminToken);
+  }
+
+  fold.addEventListener('toggle', function () { if (fold.open) load(); });
+  $('st_reload').onclick = load;
+  $('st_role').onchange = filter;
+  $('st_q').oninput = filter;
+  $('st_list').onchange = count;
+  $('st_all').onclick = function () {
+    checks().forEach(function (c) { if (c.closest('.st-row').style.display !== 'none') c.checked = true; });
+    count();
+  };
+  $('st_none').onclick = function () { checks().forEach(function (c) { c.checked = false; }); count(); };
+
+  $('st_send').onclick = function () {
+    var btn = this, emails = selected();
+    if (!emails.length) { showToast('Chưa chọn người nhận.', 'error'); return; }
+    if (!confirm('Đổ chuông SOS CHỈ cho ' + emails.length + ' người:\n' + emails.join('\n'))) return;
+    btn.disabled = true;
+    GAS_RUN.withSuccessHandler(function (r) {
+      btn.disabled = false;
+      if (!r || !r.ok) { adminFail((r && r.error) || 'Lỗi'); return; }
+      showToast('Đã gửi cho ' + r.total + ' người (' + r.sent + ' máy Android).'
+        + (r.noApp.length ? ' Chỉ nghe khi đang mở web: ' + r.noApp.join(', ') : '')
+        + (r.pushError ? ' Lỗi gửi tới app: ' + r.pushError : ''), r.pushError ? 'warn' : 'success', 8000, 'center');
+    }).withFailureHandler(function (e) { btn.disabled = false; adminFail(e); })
+      .adminSendSOSTo(emails, msgInput.value, adminToken);
+  };
+
+  // Web người nhận: ghi đúng là tin khẩn từ Admin
+  var oldStart = sosAlertStart;
+  sosAlertStart = function (d) {
+    var ringing = !!_sosAlertTimer;
+    oldStart(d);
+    if (d.direct && !ringing) {
+      document.getElementById('sosBar').innerHTML = '🚨 <b>Admin gọi khẩn cấp!</b><br>' + escHtml(d.msg)
+        + '<br><button style="margin-top:8px;padding:10px 18px;border:0;border-radius:8px;font-weight:800;background:#fff;color:#dc3545" onclick="sosAlertStop()">🔕 Đã biết, tắt chuông</button>';
+    }
+  };
+})();
 </script>
 </html>
