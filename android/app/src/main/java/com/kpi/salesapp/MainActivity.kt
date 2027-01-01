@@ -116,6 +116,8 @@ private const val SHIM_JS = """
     adminGetLocLog:     ['adminGetLocLog', D, function (a) { return { date: a[0] }; }], sendVoice: ['sendVoice', D, function (a) { return { b64: a[0], mime: a[1], dur: a[2], to: a[3] }; }], getVoice: ['getVoice', D, function (a) { return { id: a[0] }; }], checkVoice: ['checkVoice', D, function (a) { return { since: a[0] }; }], voiceAck: ['voiceAck', D, function (a) { return { id: a[0], state: a[1] }; }], getVoiceStatus: ['getVoiceStatus', D, function (a) { return { id: a[0] }; }], getVoiceContacts: ['getVoiceContacts', D, function (a) { return {}; }],
     adminSetPttEnabled: ['adminSetPttEnabled', D, function (a) { return { on: a[0] }; }],
     checkMyLock: ['checkMyLock', D, function (a) { return {}; }],
+    adminGetSosTargets: ['adminGetSosTargets', D, function (a) { return {}; }],
+    adminSendSOSTo: ['adminSendSOSTo', D, function (a) { return { emails: a[0], message: a[1] }; }],
     adminGetLockList: ['adminGetLockList', D, function (a) { return {}; }],
     adminSetLocked: ['adminSetLocked', D, function (a) { return { email: a[0], on: a[1] }; }],
     adminNhapHoList: ['adminNhapHoList', D, function (a) { return {}; }],
