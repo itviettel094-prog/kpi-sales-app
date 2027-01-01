@@ -5449,33 +5449,58 @@ function adminSyncOne(el) {
 (function () {
   var box = document.createElement('details');
   box.className = 'fold';
-  var area = ' rows="5" style="width:100%;box-sizing:border-box;margin-bottom:8px"></textarea>';
+  box.style.marginBottom = '8px';
   box.innerHTML = '<summary class="grp-sec">🔑 Phân quyền nhập / sửa xoá</summary><div class="sch-box">'
     + '<label class="sw"><input type="checkbox" id="wr_on"> <span>Chỉ email trong danh sách được nhập</span></label>'
-    + '<div class="grp-sec">Được nhập (mỗi dòng 1 email)</div><textarea id="wr_list"' + area
-    + '<div class="grp-sec">Sup được sửa / xoá</div><textarea id="wr_edit"' + area
+    + '<div class="grp-sec">Được nhập</div><div id="wr_list_box"></div>'
+    + '<div class="grp-sec" style="margin-top:8px">Được sửa / xoá (PG + Sup)</div><div id="wr_edit_box"></div>'
     + '<button class="btn-secondary btn-add-line" id="wr_save">💾 Lưu phân quyền</button></div>';
   var title = document.getElementById('a_storeList').previousElementSibling;
   title.parentNode.insertBefore(box, title);
 
   function $(id) { return document.getElementById(id); }
-  var loaded = false;
-  function fill(r) {
-    $('wr_on').checked = r.on;
-    $('wr_list').value = r.emails.join('\n');
-    $('wr_edit').value = r.editors.join('\n');
+  var loaded = false, candidates = [];
+
+  function renderChecklist(boxId, selected) {
+    var sel = {}; (selected || []).forEach(function (e) { sel[_lc(e)] = true; });
+    $(boxId).innerHTML = candidates.length ? candidates.map(function (u) {
+      return '<label class="sw" style="margin:2px 0"><input type="checkbox" class="' + boxId + '-chk" value="'
+        + escHtml(u.email) + '"' + (sel[u.email] ? ' checked' : '') + '> <span style="word-break:break-all;font-size:.74rem">'
+        + escHtml(u.tag + ' — ' + u.email) + '</span></label>';
+    }).join('') : '<div class="hint">Chưa có PG/Sup nào trong hệ thống.</div>';
+  }
+  function checkedVals(boxId) {
+    var out = [];
+    document.querySelectorAll('.' + boxId + '-chk:checked').forEach(function (c) { out.push(c.value); });
+    return out.join('\n');
+  }
+  function fill(r, wr) {
+    $('wr_on').checked = wr.on;
+    renderChecklist('wr_list_box', wr.emails);
+    renderChecklist('wr_edit_box', wr.editors);
     loaded = true;
   }
   box.addEventListener('toggle', function () {
     if (!box.open || !hasServer()) return;
     loaded = false;
-    GAS_RUN.withSuccessHandler(fill).withFailureHandler(adminFail).adminGetWriteList(adminToken);
+    $('wr_list_box').innerHTML = '<div class="hint">⏳ Đang tải...</div>';
+    $('wr_edit_box').innerHTML = '<div class="hint">⏳ Đang tải...</div>';
+    GAS_RUN.withSuccessHandler(function (listRes) {
+      if (!listRes || !listRes.ok) { adminFail((listRes && listRes.error) || 'Lỗi'); return; }
+      candidates = listRes.list;
+      GAS_RUN.withSuccessHandler(function (wr) { fill(listRes, wr); })
+        .withFailureHandler(adminFail).adminGetWriteList(adminToken);
+    }).withFailureHandler(adminFail).adminNhapHoList(adminToken);
   });
   $('wr_save').onclick = function () {
     if (!loaded) { showToast('Danh sách chưa tải xong.', 'error'); return; }
-    GAS_RUN.withSuccessHandler(function (r) { fill(r); showToast('Đã lưu phân quyền.', 'success'); })
+    GAS_RUN.withSuccessHandler(function (r) {
+      renderChecklist('wr_list_box', r.emails);
+      renderChecklist('wr_edit_box', r.editors);
+      showToast('Đã lưu phân quyền.', 'success');
+    })
       .withFailureHandler(adminFail)
-      .adminSetWriteList($('wr_on').checked, $('wr_list').value, $('wr_edit').value, adminToken);
+      .adminSetWriteList($('wr_on').checked, checkedVals('wr_list_box'), checkedVals('wr_edit_box'), adminToken);
   };
 
   var oldBundle = setStockBundle;
@@ -5488,5 +5513,83 @@ function adminSyncOne(el) {
     }
   };
 })();
+</script>
+
+<script>
+/* ===== KHOÁ / MỞ KHOÁ TÀI KHOẢN (PHONG TỎA) ===== */
+(function () {
+  var box = document.createElement('details');
+  box.className = 'fold';
+  box.style.marginBottom = '8px';
+  box.innerHTML = '<summary class="grp-sec">🚫 Khoá / Mở khoá tài khoản</summary><div class="sch-box">'
+    + '<div class="hint" style="text-align:left;margin:0 0 8px">Gạt BẬT để phong tỏa tạm thời một tài khoản (PG hoặc Sup). Người bị khoá sẽ thấy màn hình thông báo và không thao tác được. Gạt TẮT để gỡ phong tỏa ngay.</div>'
+    + '<div id="lk_list"></div></div>';
+  var title = document.getElementById('a_storeList').previousElementSibling;
+  title.parentNode.insertBefore(box, title);
+
+  function $(id) { return document.getElementById(id); }
+  function render(list) {
+    $('lk_list').innerHTML = list.length ? list.map(function (u) {
+      return '<label class="sw" style="margin:2px 0;justify-content:space-between">'
+        + '<span style="word-break:break-all;font-size:.76rem">' + escHtml(u.tag + ' — ' + u.email) + '</span>'
+        + '<input type="checkbox" data-em="' + escHtml(u.email) + '" class="lk-chk"' + (u.locked ? ' checked' : '') + '></label>';
+    }).join('') : '<div class="hint">Chưa có PG/Sup nào trong hệ thống.</div>';
+  }
+  box.addEventListener('toggle', function () {
+    if (!box.open || !hasServer()) return;
+    $('lk_list').innerHTML = '<div class="hint">⏳ Đang tải...</div>';
+    GAS_RUN.withSuccessHandler(function (r) {
+      if (!r || !r.ok) { adminFail((r && r.error) || 'Lỗi'); return; }
+      render(r.list);
+    }).withFailureHandler(adminFail).adminGetLockList(adminToken);
+  });
+  $('lk_list').addEventListener('change', function (e) {
+    if (!e.target.classList.contains('lk-chk')) return;
+    var em = e.target.getAttribute('data-em'), on = e.target.checked, cb = e.target;
+    cb.disabled = true;
+    GAS_RUN.withSuccessHandler(function (r) {
+      cb.disabled = false;
+      if (r && r.ok) showToast(on ? ('Đã phong tỏa: ' + em) : ('Đã gỡ phong tỏa: ' + em), 'success');
+      else { cb.checked = !on; adminFail((r && r.error) || 'Lỗi'); }
+    }).withFailureHandler(function (err) { cb.disabled = false; cb.checked = !on; adminFail(err); })
+      .adminSetLocked(em, on, adminToken);
+  });
+})();
+
+/* ===== PHÍA NGƯỜI BỊ KHOÁ: kiểm tra định kỳ + thông báo ===== */
+var _wasLocked = false;
+function showLockBlocker() {
+  var el = document.getElementById('lockGate');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'lockGate';
+    el.style.cssText = 'position:fixed;inset:0;z-index:2147483600;display:flex;justify-content:center;align-items:center;padding:16px;background:rgba(0,0,0,.78);backdrop-filter:blur(4px)';
+    el.innerHTML = '<div style="background:#fff;border:2px solid #dc3545;border-radius:16px;padding:26px 20px;max-width:360px;text-align:center;box-shadow:0 10px 30px rgba(0,0,0,.35)">'
+      + '<div style="font-size:2.6rem">🔒</div>'
+      + '<div style="font-weight:800;color:#dc3545;font-size:1rem;margin:8px 0;text-transform:uppercase">Tài khoản của bạn đang tạm thời bị phong tỏa</div>'
+      + '<div style="font-size:.84rem;color:#444;line-height:1.5">Vui lòng liên hệ Admin để được hỗ trợ và gỡ phong tỏa.</div></div>';
+    document.body.appendChild(el);
+  }
+  el.style.display = 'flex';
+}
+function hideLockBlocker() {
+  var el = document.getElementById('lockGate');
+  if (el) el.style.display = 'none';
+}
+function checkMyLockPoll() {
+  if (!hasServer() || isAdminLike()) return;
+  if (typeof _tokenValid === 'function' && !_tokenValid()) return;
+  GAS_RUN.withSuccessHandler(function (r) {
+    if (!r || !r.ok) return;
+    if (r.locked) { _wasLocked = true; showLockBlocker(); }
+    else if (_wasLocked) {
+      _wasLocked = false; hideLockBlocker();
+      showToast('✅ Tài khoản của bạn đã được gỡ phong tỏa.', 'success', 6000, 'center');
+    }
+  }).withFailureHandler(function () {}).checkMyLock();
+}
+setInterval(checkMyLockPoll, 15000);
+window.addEventListener('load', function () { setTimeout(checkMyLockPoll, 2000); });
+document.addEventListener('visibilitychange', function () { if (!document.hidden) checkMyLockPoll(); });
 </script>
 </html>
