@@ -635,8 +635,11 @@ class MainActivity : AppCompatActivity() {
                     "errDate" -> "sounds/err-chua-chon-ngay.mp3"
                     "errKhach" -> "sounds/err-chua-nhap-khach.mp3"
                     "errSup" -> "sounds/err-chua-chon-sup.mp3"; "updateNew" -> "sounds/update-moi.mp3"; "updated" -> "sounds/cap-nhat-thanh-cong.mp3"
+                    "phongtoa" -> "sounds/phongtoa.mp3"
+                    "gophongtoa" -> "sounds/gophongtoa.mp3"
                     else -> return@runOnUiThread
                 }
+                if (name.endsWith("phongtoa") && !LockSound.shouldPlay(name)) return@runOnUiThread
                 try {
                     mediaPlayer?.release()
                     mediaPlayer = MediaPlayer()
