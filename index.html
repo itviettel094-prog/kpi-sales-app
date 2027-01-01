@@ -4502,7 +4502,9 @@ var SOUND_FILES = {
   errSup:   'sounds/err-chua-chon-sup.mp3',
   updated:  'sounds/cap-nhat-thanh-cong.mp3',
   remindOpen:  'sounds/yeucaunhaptondauca.mp3',
-  remindClose: 'sounds/ketthuccalamviec.mp3'
+  remindClose: 'sounds/ketthuccalamviec.mp3',
+  phongtoa:    'sounds/phongtoa.mp3',
+  gophongtoa:  'sounds/gophongtoa.mp3'
 };
 var _snd = {}, _sndQueue = [], _sndBusy = false, _sndUnlocked = false;
 Object.keys(SOUND_FILES).forEach(function(k) {
@@ -5616,6 +5618,22 @@ function checkMyLockPoll() {
     }
   }).withFailureHandler(function () {}).checkMyLock();
 }
+var _lockSndPending = '';
+function playLockSound(name) {
+  _lockSndPending = '';
+  if (window.AndroidBridge && typeof AndroidBridge.playNativeSound === 'function') {
+    try { AndroidBridge.playNativeSound(name); return; } catch (e) {}
+  }
+  var a = _snd[name]; if (!a) return;
+  Object.keys(_snd).forEach(function(k) { try { _snd[k].pause(); _snd[k].currentTime = 0; } catch (e) {} });
+  a._real = true; a.muted = false; a.volume = 1;
+  var p = a.play();
+  // Trình duyệt chặn tự phát tiếng -> phát ở lần chạm kế tiếp
+  if (p && p.catch) p.catch(function(err) { if (err && err.name === 'NotAllowedError') _lockSndPending = name; });
+}
+['click', 'touchend', 'keydown'].forEach(function(ev) {
+  document.addEventListener(ev, function() { if (_lockSndPending) playLockSound(_lockSndPending); }, true);
+});
 function lockGate(state) {
   var el = document.getElementById('lockGate');
   if (!el) {
@@ -5628,6 +5646,7 @@ function lockGate(state) {
   if (el.getAttribute('data-state') === state) return;
   el.setAttribute('data-state', state);
   var locked = state === 'locked';
+  playLockSound(locked ? 'phongtoa' : 'gophongtoa');
   el.innerHTML = '<div style="background:#fff;border-radius:16px;padding:26px 20px;max-width:360px;text-align:center">'
     + '<div style="font-size:2.6rem">' + (locked ? '🔒' : '✅') + '</div>'
     + '<div style="font-weight:800;margin:8px 0;color:' + (locked ? '#dc3545' : '#1e7e34') + '">'
