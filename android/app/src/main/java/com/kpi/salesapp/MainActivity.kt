@@ -657,7 +657,7 @@ class MainActivity : AppCompatActivity() {
                             "raw", packageName)
                         resources.openRawResourceFd(rid)
                     }
-                    mediaPlayer?.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+                    PushChannels.playFd(this@MainActivity, afd); return@runOnUiThread
                     afd.close()
                     mediaPlayer?.setOnCompletionListener { it.release() }
                     mediaPlayer?.prepare()
